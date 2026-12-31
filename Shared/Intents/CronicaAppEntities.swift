@@ -63,9 +63,11 @@ extension WatchlistTitleEntity: IndexedEntity {}
 
 struct WatchlistTitleEntityQuery: EntityQuery {
     func entities(for identifiers: [WatchlistTitleEntity.ID]) async throws -> [WatchlistTitleEntity] {
-        let persistence = PersistenceController.shared
-        return identifiers.compactMap { id in
-            persistence.fetch(for: id).map(WatchlistTitleEntity.init(item:))
+        await MainActor.run {
+            let persistence = PersistenceController.shared
+            return identifiers.compactMap { id in
+                persistence.fetch(for: id).map(WatchlistTitleEntity.init(item:))
+            }
         }
     }
 

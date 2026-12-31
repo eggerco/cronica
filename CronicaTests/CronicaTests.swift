@@ -544,9 +544,20 @@ final class CronicaTests: XCTestCase {
         XCTAssertEqual(saved.userRating, 5)
     }
 
-    func testSimklEpisodeTokensUseExistingFormat() {
+    @MainActor
+    func testSimklEpisodesAreStoredByTMDBEpisodeID() {
+        let item = WatchlistItem(context: managedContext)
+        item.title = "Imported Show"
+        item.id = 1399
+        item.contentID = "1399@1"
+        item.contentType = MediaType.tvShow.toInt
+        // Left by an earlier import that stored episode numbers: "-1@1" is episode 1 of season 1.
+        item.watchedEpisodes = "-1@1-63056@1"
+        persistence.save()
+
         let entry = SimklLibraryEntry(
             status: .watching,
+            show: SimklMediaObject(title: "Imported Show", ids: SimklIDs(tmdb: .int(1399))),
             seasons: [
                 SimklSeason(
                     number: 1,
@@ -555,14 +566,47 @@ final class CronicaTests: XCTestCase {
                         SimklEpisode(number: 2, watchedAt: "2024-01-02"),
                         SimklEpisode(number: 3, watchedAt: nil)
                     ]
-                )
+                ),
+                // Season 2 could not be resolved: its episodes must be skipped, not stored by number.
+                SimklSeason(number: 2, episodes: [SimklEpisode(number: 1, watchedAt: "2024-02-01")])
             ]
         )
-        XCTAssertEqual(
-            SimklImportMapper.watchedEpisodeTokens(from: entry),
-            ["-1@1", "-2@1"]
+        let episodeIDs: SimklImportMapper.EpisodeIDs = [1: [1: 63056, 2: 63057, 3: 63058]]
+        SimklImportMapper.applyStatus(entry, to: "1399@1", media: .tvShow, episodeIDs: episodeIDs, persistence: persistence)
+
+        let saved = requireItem(for: "1399@1")
+        XCTAssertEqual(saved.watchedEpisodes, "-63056@1-63057@1")
+        XCTAssertEqual(saved.watchedEpisodeCount, 2)
+        XCTAssertTrue(persistence.isEpisodeSaved(show: 1399, season: 1, episode: 63057))
+        XCTAssertFalse(persistence.isEpisodeSaved(show: 1399, season: 1, episode: 63058))
+        XCTAssertEqual(saved.seasonNumberUpNext, 1)
+        XCTAssertEqual(saved.nextEpisodeNumberUpNext, 3)
+        XCTAssertTrue(saved.displayOnUpNext)
+        XCTAssertEqual(SimklImportMapper.episodeToken(episodeID: 63059, season: 2), "-63059@2")
+    }
+
+    @MainActor
+    func testSimklImportDoesNotMoveUpNextBackwards() {
+        let item = WatchlistItem(context: managedContext)
+        item.title = "Ahead Locally"
+        item.id = 1400
+        item.contentID = "1400@1"
+        item.contentType = MediaType.tvShow.toInt
+        item.seasonNumberUpNext = 2
+        item.nextEpisodeNumberUpNext = 4
+        persistence.save()
+
+        let entry = SimklLibraryEntry(
+            status: .watching,
+            show: SimklMediaObject(title: "Ahead Locally", ids: SimklIDs(tmdb: .int(1400))),
+            seasons: [SimklSeason(number: 1, episodes: [SimklEpisode(number: 1, watchedAt: "2024-01-01")])]
         )
-        XCTAssertEqual(SimklImportMapper.episodeToken(episode: 4, season: 2), "-4@2")
+        SimklImportMapper.applyStatus(entry, to: "1400@1", media: .tvShow, episodeIDs: [1: [1: 700, 2: 701]], persistence: persistence)
+
+        let saved = requireItem(for: "1400@1")
+        XCTAssertEqual(saved.watchedEpisodes, "-700@1")
+        XCTAssertEqual(saved.seasonNumberUpNext, 2)
+        XCTAssertEqual(saved.nextEpisodeNumberUpNext, 4)
     }
 
     @MainActor
@@ -796,6 +840,14 @@ final class CronicaTests: XCTestCase {
         XCTAssertEqual(TMDBAccountListCache.loadFingerprint(), fp1)
         TMDBAccountListCache.clear()
         XCTAssertNil(TMDBAccountListCache.loadFingerprint())
+    }
+
+    func testTMDBPushDropsOnlyResponsesThatCannotSucceedOnRetry() {
+        XCTAssertTrue(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (404).")))
+        XCTAssertTrue(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (422).")))
+        XCTAssertFalse(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (429).")))
+        XCTAssertFalse(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (500).")))
+        XCTAssertFalse(TMDBPushService.isPermanentFailure(URLError(.notConnectedToInternet)))
     }
 
     func testTMDBPushOperationRoundTrip() throws {

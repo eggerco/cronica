@@ -150,56 +150,73 @@ final class TMDBPushService {
         isFlushing = true
         defer { isFlushing = false }
 
-        let queue = loadQueue()
-        guard !queue.isEmpty else { return 0 }
-
-        var index = 0
-        while index < queue.count {
-            let op = queue[index]
+        // Works on the stored queue one operation at a time. Operations enqueued while a request
+        // is in flight skip their own flush (`isFlushing`), so they must still be there afterwards.
+        var sent = 0
+        while let op = loadQueue().first {
             do {
                 try Task.checkCancellation()
                 progress?(
                     .init(
                         phase: String(localized: "Uploading to TMDB…"),
-                        processed: index,
-                        total: queue.count
+                        processed: sent,
+                        total: sent + loadQueue().count
                     )
                 )
                 try await send(op)
-                index += 1
+                removeFromQueue(op)
+                sent += 1
                 progress?(
                     .init(
                         phase: String(localized: "Uploading to TMDB…"),
-                        processed: index,
-                        total: queue.count
+                        processed: sent,
+                        total: sent + loadQueue().count
                     )
                 )
                 // Soft pacing against TMDB write rate limits.
                 try await Task.sleep(nanoseconds: 350_000_000)
             } catch is CancellationError {
-                saveQueue(Array(queue[index...]))
-                return index
+                return sent
             } catch {
                 if case LibraryImportError.message(let text) = error,
                    text.contains("(401)") || text.contains("(403)") {
                     clearQueue()
                     TMDBAccountAuthService.shared.disconnect()
                     AppLogger.network.error("TMDB push auth failed; disconnected.")
-                    return index
+                    return sent
                 }
                 if case TMDBConnectionFailure.accessDenied = error {
                     clearQueue()
                     TMDBAccountAuthService.shared.disconnect()
                     AppLogger.network.error("TMDB push auth failed; disconnected.")
-                    return index
+                    return sent
                 }
-                saveQueue(Array(queue[index...]))
+                if Self.isPermanentFailure(error) {
+                    // TMDB will never accept this one (title removed or merged, invalid value).
+                    // Leaving it at the head would block everything queued behind it.
+                    removeFromQueue(op)
+                    AppLogger.network.error("TMDB push dropped a rejected operation: \(error.localizedDescription, privacy: .public)")
+                    continue
+                }
                 AppLogger.network.error("TMDB push flush failed: \(error.localizedDescription, privacy: .public)")
-                return index
+                return sent
             }
         }
-        saveQueue([])
-        return index
+        return sent
+    }
+
+    /// True for responses that will not change on retry.
+    nonisolated static func isPermanentFailure(_ error: Error) -> Bool {
+        guard case LibraryImportError.message(let text) = error else { return false }
+        return text.contains("(404)") || text.contains("(422)")
+    }
+
+    private func removeFromQueue(_ op: Operation) {
+        var queue = loadQueue()
+        if let index = queue.firstIndex(of: op) {
+            queue.remove(at: index)
+            saveQueue(queue)
+        }
     }
 
     // MARK: - Private

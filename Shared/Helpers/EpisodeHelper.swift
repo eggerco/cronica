@@ -49,10 +49,12 @@ class EpisodeHelper: @unchecked Sendable {
                 let hasLastEpisodeReleased = lastEpisodeToAir.isItemReleased
                 if showContent.itemStatus == .ended && hasLastEpisodeReleased {
                     let contentId = "\(show)@\(MediaType.tvShow.toInt)"
-                    guard let watchlistItem = PersistenceController.shared.fetch(for: contentId) else {
-                        return nil
+                    await MainActor.run {
+                        guard let watchlistItem = PersistenceController.shared.fetch(for: contentId) else {
+                            return
+                        }
+                        PersistenceController.shared.updateWatched(for: watchlistItem)
                     }
-                    PersistenceController.shared.updateWatched(for: watchlistItem)
                 }
             }
             return nil

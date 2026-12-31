@@ -208,4 +208,27 @@ final class CronicaCoreTests: XCTestCase {
         XCTAssertTrue(person.isVoiceRole)
         XCTAssertEqual(person.character, "Dragon (voice)")
     }
+
+    func testFixedFormatDatesAreGregorianRegardlessOfDeviceCalendar() throws {
+        let formatter = DatesManager.dateFormatter
+        XCTAssertEqual(formatter.calendar.identifier, .gregorian)
+        XCTAssertEqual(formatter.locale.identifier, "en_US_POSIX")
+
+        let date = try XCTUnwrap(formatter.date(from: "2026-12-25"))
+        let components = Calendar(identifier: .gregorian).dateComponents(in: .current, from: date)
+        XCTAssertEqual(components.year, 2026)
+        XCTAssertEqual(components.month, 12)
+        XCTAssertEqual(components.day, 25)
+        XCTAssertEqual("2026-12-25".toDate(), date)
+    }
+
+    func testSentryDSNRejectsValueTruncatedByXcconfigComment() {
+        XCTAssertNil(Key.validatedSentryDSN(""))
+        XCTAssertNil(Key.validatedSentryDSN("https:"))
+        XCTAssertNil(Key.validatedSentryDSN("https://ingest.example.com/1"))
+        XCTAssertEqual(
+            Key.validatedSentryDSN("https://public@ingest.example.com/1"),
+            "https://public@ingest.example.com/1"
+        )
+    }
 }

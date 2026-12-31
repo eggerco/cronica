@@ -172,6 +172,7 @@ final class NotificationManager: ObservableObject {
         return true
     }
     
+    @MainActor
     func fetchUpcomingNotifications() async throws -> [WatchlistItem] {
         var items = [WatchlistItem]()
         let notifications = await getUpcomingNotificationsId()
@@ -224,9 +225,15 @@ final class NotificationManager: ObservableObject {
     func updateNotifications() async {
         let upcomingNotifications:[ItemContent]? = await self.fetchUpcomingNotifications()
         guard let upcomingNotifications else { return }
-        for notification in upcomingNotifications {
-            removeNotification(identifier: notification.itemContentID)
-            schedule(notification)
+        await reschedule(upcomingNotifications)
+    }
+
+    /// Main actor: `schedule` reads the watchlist item from the view context.
+    @MainActor
+    private func reschedule(_ items: [ItemContent]) {
+        for item in items {
+            removeNotification(identifier: item.itemContentID)
+            schedule(item)
         }
     }
 }

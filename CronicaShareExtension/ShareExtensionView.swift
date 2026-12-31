@@ -15,6 +15,7 @@ struct ShareExtensionView: View {
         case unsupportedURL
         case notFound
         case fetchFailed
+        case appSetupRequired
     }
 
     let extensionContext: NSExtensionContext?
@@ -84,6 +85,13 @@ struct ShareExtensionView: View {
                 title: String(localized: "Couldn’t Add Title"),
                 message: String(localized: "Check your connection and try again.")
             )
+        case .appSetupRequired:
+            resultView(
+                systemImage: "exclamationmark.triangle.fill",
+                tint: .yellow,
+                title: String(localized: "Couldn’t Add Title"),
+                message: String(localized: "Open Cronica once, then try again.")
+            )
         }
     }
 
@@ -111,6 +119,12 @@ struct ShareExtensionView: View {
 
     @MainActor
     private func processSharedContent() async {
+        // Touch the store first: it reports whether the app has created the shared library yet.
+        _ = PersistenceController.shared
+        guard !PersistenceController.isSharedStoreUnavailable else {
+            phase = .appSetupRequired
+            return
+        }
         guard let url = await SharedURLExtractor.url(from: extensionContext) else {
             phase = .unsupportedURL
             return
