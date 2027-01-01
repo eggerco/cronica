@@ -111,7 +111,7 @@ struct ItemContentPosterView: View {
             image
             HStack {
                 Text("\(item.itemTitle)\n")
-                    .lineLimit(2)
+                    .railLineLimit(2)
                     .foregroundColor(.secondary)
                     .font(.caption)
                     .accessibilityHidden(true)

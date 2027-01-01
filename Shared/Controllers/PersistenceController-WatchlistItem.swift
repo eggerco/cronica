@@ -443,13 +443,13 @@ extension PersistenceController {
     
     // MARK: Episode
     func updateEpisodeList(to item: WatchlistItem, show: Int, episodes: [Episode]) {
-        var watched = ""
+        var watched = item.watchedEpisodes ?? ""
         for episode in episodes {
 			if !watched.contains("-\(episode.id)@\(episode.itemSeasonNumber)") {
 				watched.append("-\(episode.id)@\(episode.itemSeasonNumber)")
 			}
         }
-        item.watchedEpisodes?.append(watched)
+        item.watchedEpisodes = watched
         item.isWatching = true
         if let lastWatched = episodes.last {
             item.lastSelectedSeason = Int64(lastWatched.itemSeasonNumber)

@@ -106,7 +106,7 @@ struct TrailerItemView: View {
                     .shadow(radius: 2.5)
                     HStack {
                         Text(trailer.title)
-                            .lineLimit(DrawingConstants.lineLimits)
+                            .railLineLimit(DrawingConstants.lineLimits)
                             .padding([.trailing, .bottom])
                             .font(.caption)
                             .fontWeight(.medium)

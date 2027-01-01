@@ -82,7 +82,7 @@ struct ItemContentCardView: View {
             HStack {
                 Text(item.itemTitle)
                     .font(.caption)
-                    .lineLimit(DrawingConstants.titleLineLimit)
+                    .railLineLimit(DrawingConstants.titleLineLimit)
                     .accessibilityHidden(true)
 #if os(tvOS)
                     .foregroundColor(isStackFocused ? .primary : .secondary)

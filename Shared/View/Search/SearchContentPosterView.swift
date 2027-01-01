@@ -125,7 +125,7 @@ struct SearchContentPosterView: View {
             image
             HStack {
                 Text(item.itemTitle)
-                    .lineLimit(2)
+                    .rowLineLimit(2)
                     .foregroundColor(.secondary)
                     .font(.caption)
                     .accessibilityHidden(true)

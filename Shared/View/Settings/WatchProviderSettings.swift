@@ -146,7 +146,11 @@ private struct WatchProviderItemSelector: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
             Text(item.providerTitle)
+            Spacer()
         }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .onTapGesture {
             if settings.selectedWatchProviders.contains(item.itemID) {
                 let selected = settings.selectedWatchProviders.replacingOccurrences(of: item.itemID, with: "")

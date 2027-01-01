@@ -98,7 +98,7 @@ struct AboutSettings: View {
                 aboutButton(title: String(localized: "French"),
                             subtitle: "Pierre Quéré", url: "")
                 aboutButton(title: String(localized: "Italian"),
-                            subtitle: "Kevin Manca", url: "http://github.com/kevinm6")
+                            subtitle: "Kevin Manca", url: "https://github.com/kevinm6")
             }
             
             Section("Libraries") {

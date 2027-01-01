@@ -1142,6 +1142,16 @@ final class CronicaTests: XCTestCase {
         XCTAssertEqual(decoded.results.averageRatingLabel, "9.0/10")
     }
 
+    func testMarkingSeasonDoesNotStoreWatchedEpisodesTwice() {
+        let item = requireItem(for: ItemContent.examples[0].itemContentID)
+        item.contentType = MediaType.tvShow.toInt
+        item.watchedEpisodes = "-10@1"
+        let season = (10...12).map { Episode(id: $0, episodeNumber: $0 - 9, seasonNumber: 1) }
+
+        persistence.updateEpisodeList(to: item, show: item.itemId, episodes: season)
+        XCTAssertEqual(item.watchedEpisodes, "-10@1-11@1-12@1")
+    }
+
     func testRemoveWatchedEpisodesClearsProgress() {
         let item = requireItem(for: ItemContent.examples[0].itemContentID)
         item.contentType = MediaType.tvShow.toInt
@@ -1195,6 +1205,32 @@ final class CronicaTests: XCTestCase {
             XCTAssertEqual(error, .invalidRequest)
         } catch {
             XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    /// A translation that reorders arguments without numbering them reads an integer as an object
+    /// pointer and crashes as soon as the text is shown.
+    func testTranslationsReadPlaceholdersWithTheSameTypes() throws {
+        let placeholder = /%(?:(\d+)\$)?(?:\.\d+)?(lld|ld|d|@|lf|f)/
+        func types(in text: String) -> [Int: String] {
+            var found = [Int: String]()
+            for (index, match) in text.replacingOccurrences(of: "%%", with: "").matches(of: placeholder).enumerated() {
+                let position = match.1.flatMap { Int($0) } ?? index + 1
+                found[position] = String(match.2.suffix(1))
+            }
+            return found
+        }
+
+        let locales = Bundle.main.localizations.filter { $0 != "Base" }
+        XCTAssertGreaterThan(locales.count, 40)
+        for locale in locales {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: "Localizable", withExtension: "strings",
+                                                    subdirectory: nil, localization: locale), locale)
+            let table = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: Any], locale)
+            for (key, value) in table {
+                guard let value = value as? String, !types(in: key).isEmpty else { continue }
+                XCTAssertEqual(types(in: value), types(in: key), "\(locale): \(key)")
+            }
         }
     }
 

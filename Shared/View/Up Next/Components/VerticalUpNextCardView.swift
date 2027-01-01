@@ -56,6 +56,7 @@ struct VerticalUpNextCardView: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Episode: \(item.episode.itemEpisodeNumber), of the show: \(item.showTitle).")
         .contextMenu {
             Button("Show Details") {
                 selectedEpisode = item

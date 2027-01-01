@@ -18,7 +18,7 @@ struct VerticalUpNextListRowView: View {
         Button {
             askConfirmation.toggle()
         } label: {
-            HStack {
+            ThumbnailRowLayout {
                 LazyImage(url: settings.preferCoverOnUpNext ? item.backupImage : item.episode.itemImageLarge ?? item.backupImage) { state in
                     if let image = state.image {
                         image
@@ -39,16 +39,16 @@ struct VerticalUpNextListRowView: View {
                 VStack(alignment: .leading) {
                     Text(item.showTitle)
                         .font(.callout)
-                        .lineLimit(1)
+                        .rowLineLimit(1)
                     Text(String(format: String(localized: "S%d, E%d"), item.episode.itemSeasonNumber, item.episode.itemEpisodeNumber))
                         .font(.caption)
                         .foregroundColor(.secondary)
-                        .lineLimit(1)
+                        .rowLineLimit(1)
                     if let progress = item.watchProgressLabel {
                         Text(progress)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .rowLineLimit(1)
                     }
                 }
                 .padding(.leading, 2)

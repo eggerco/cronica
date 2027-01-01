@@ -178,14 +178,14 @@ private struct UpNextCardView: View {
                     HStack {
                         Text(item.itemTitle)
                             .font(.caption)
-                            .lineLimit(2)
+                            .railLineLimit(2)
                         Spacer()
                     }
                     if let info = item.itemGlanceInfo {
                         HStack {
                             Text(info)
                                 .font(.caption)
-                                .lineLimit(1)
+                                .railLineLimit(1)
                                 .foregroundColor(.secondary)
                             Spacer()
                         }
@@ -272,6 +272,7 @@ private struct UpComingCardImageView: View {
                                 }
                             }
                             .padding(.horizontal, 2)
+                            .artworkTextSize()
                         } else {
                             VStack(alignment: .leading) {
                                 Spacer()
@@ -287,6 +288,7 @@ private struct UpComingCardImageView: View {
                                 
                             }
                             .padding(.horizontal, 2)
+                            .artworkTextSize()
                         }
                         
                     }
@@ -300,6 +302,7 @@ private struct UpComingCardImageView: View {
             .transition(.opacity)
             .applyHoverEffect()
         }
+        .accessibilityLabel([item.itemTitle, item.itemGlanceInfo].compactMap { $0 }.joined(separator: ", "))
 #if os(tvOS)
         .focused($isStackFocused)
 #endif

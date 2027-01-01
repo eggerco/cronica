@@ -19,7 +19,7 @@ struct SearchItem: View {
     @Binding var isWatched: Bool
 #endif
     var body: some View {
-        HStack {
+        ThumbnailRowLayout {
             if item.media == .person {
 #if os(watchOS) || os(macOS)
                 profile
@@ -38,7 +38,7 @@ struct SearchItem: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(item.itemTitle)
-                        .lineLimit(DrawingConstants.textLimit)
+                        .rowLineLimit(DrawingConstants.textLimit)
                 }
 #if os(watchOS)
                 HStack {
@@ -104,7 +104,7 @@ struct ItemContentRow: View {
     @State private var isInWatchlist = false
     @State private var isWatched = false
     var body: some View {
-        HStack {
+        ThumbnailRowLayout {
             if item.media == .person {
 #if os(watchOS) || os(macOS)
                 profile
@@ -123,7 +123,7 @@ struct ItemContentRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(item.itemTitle)
-                        .lineLimit(DrawingConstants.textLimit)
+                        .rowLineLimit(DrawingConstants.textLimit)
                 }
 #if os(watchOS)
                 HStack {

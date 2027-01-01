@@ -16,7 +16,7 @@ actor SimklAPIClient {
     private let minimumPOSTInterval: TimeInterval = 1.05
     private var lastPOSTAt: Date?
 
-    private init(session: URLSession = .shared) {
+    private init(session: URLSession = URLSession(configuration: .ephemeral)) {
         self.session = session
     }
 

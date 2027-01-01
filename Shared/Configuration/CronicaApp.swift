@@ -88,6 +88,22 @@ struct CronicaApp: App {
                 } message: {
                     Text(deepLinkFailureMessage)
                 }
+#if os(tvOS)
+                // Sheets are small, fixed-size panels on tvOS and clip the details layout.
+                .fullScreenCover(item: $selectedItem) { item in
+                    NavigationStack {
+                        ItemContentDetails(title: item.itemTitle,
+                                           id: item.id,
+                                           type: item.itemContentMedia,
+                                           prefetchedContent: item,
+                                           handleToolbar: true)
+                        .cronicaStandardNavigationDestinations(itemContentHandleToolbar: true)
+                    }
+                    .background(.regularMaterial)
+                    .appTheme()
+                    .appTint()
+                }
+#else
                 .sheet(item: $selectedItem) { item in
                     NavigationStack {
                         ItemContentDetails(title: item.itemTitle,
@@ -108,6 +124,7 @@ struct CronicaApp: App {
                     .appTint()
 #endif
                 }
+#endif
 #if os(macOS)
                 .sheet(isPresented: $showFeedbackForm) {
                     NavigationStack {
