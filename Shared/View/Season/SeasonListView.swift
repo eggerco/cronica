@@ -139,6 +139,10 @@ struct SeasonListView: View {
         .task {
             if !hasFirstLoaded { await load() }
         }
+        .onChange(of: checkIfWatched) { _, check in
+            // Reset the signal so marking another batch in the same season refreshes the cards again.
+            if check { checkIfWatched = false }
+        }
 #if os(tvOS)
         .ignoresSafeArea(.all, edges: .horizontal)
 #elseif os(watchOS)
@@ -191,6 +195,8 @@ struct SeasonListView: View {
         .padding(.leading)
         .padding(.bottom, 1)
         .unredacted()
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
     
     private var header: some View {

@@ -18,6 +18,7 @@ class UpNextViewModel: ObservableObject {
     private let persistence = PersistenceController.shared
     private let helper = EpisodeHelper()
     private let settings = SettingsStore.shared
+    private var loadTask: Task<Void, Never>?
     private init() { }
 
     func load(_ items: FetchedResults<WatchlistItem>) async {
@@ -35,19 +36,28 @@ class UpNextViewModel: ObservableObject {
         await performLoad(items)
     }
 
+    /// The view model owns the load. watchOS cancels a view's task while it switches lists and never
+    /// starts it again, which would leave Up Next empty. Only a newer load replaces a running one.
     private func performLoad(_ items: FetchedResults<WatchlistItem>) async {
-        let preparedItems = await prepareItems(Array(items))
+        loadTask?.cancel()
+        let items = Array(items)
+        let task = Task { await loadEpisodes(for: items) }
+        loadTask = task
+        await task.value
+    }
+
+    private func loadEpisodes(for items: [WatchlistItem]) async {
+        let preparedItems = await prepareItems(items)
         var content = [UpNextEpisode]()
         for item in preparedItems {
             if let episode = await fetchUpNextEpisode(for: item), !content.contains(episode) {
                 content.append(episode)
             }
         }
+        if Task.isCancelled { return }
         self.episodes = sortEpisodes(content)
-        await MainActor.run {
-            withAnimation(.easeInOut) {
-                self.isLoaded = true
-            }
+        withAnimation(.easeInOut) {
+            self.isLoaded = true
         }
         WidgetSnapshotPublisherBridge.scheduleRefreshIfAvailable()
     }
@@ -103,12 +113,17 @@ class UpNextViewModel: ObservableObject {
             let episode = makeEpisode(from: show, episode: nextEpisode, sortedDate: Date())
             await MainActor.run {
                 withAnimation(.easeInOut) {
-                    self.episodes.append(episode)
-                    self.episodes = sortEpisodes(self.episodes)
+                    self.replaceEpisode(with: episode)
                     self.scrollToInitial = true
                 }
             }
         }
+    }
+
+    /// A show has a single entry in Up Next, whichever path finds its next episode first.
+    private func replaceEpisode(with episode: UpNextEpisode) {
+        episodes.removeAll(where: { $0.showID == episode.showID })
+        episodes = sortEpisodes(episodes + [episode])
     }
 
     func checkForNewEpisodes(_ items: FetchedResults<WatchlistItem>) async {
@@ -123,25 +138,16 @@ class UpNextViewModel: ObservableObject {
                                                            season: resultSeasonNumber,
                                                            episode: result.id)
                 let isInEpisodeList = episodes.contains(where: { $0.episode.id == result.id })
-                let isItemAlreadyLoadedInList = episodes.contains(where: { $0.showID == item.itemId })
                 var isReleased = result.isItemReleased
                 if result.airDate == nil {
                     let show = try? await network.fetchItem(id: item.itemId, type: .tvShow)
                     if show?.itemStatus == .ended { isReleased = true }
                 }
                 if isReleased && !isWatched && !isInEpisodeList {
-                    if isItemAlreadyLoadedInList {
-                        await MainActor.run {
-                            withAnimation(.easeInOut) {
-                                self.episodes.removeAll(where: { $0.showID == item.itemId })
-                            }
-                        }
-                    }
                     let episode = makeEpisode(from: item, episode: result, sortedDate: item.itemLastUpdateDate)
                     await MainActor.run {
                         withAnimation(.easeInOut) {
-                            self.episodes.append(episode)
-                            self.episodes = sortEpisodes(self.episodes)
+                            self.replaceEpisode(with: episode)
                         }
                     }
                 }
@@ -230,10 +236,7 @@ class UpNextViewModel: ObservableObject {
             if show?.itemStatus == .ended { isReleased = true }
         }
         if isReleased && !isWatched {
-            let content = makeEpisode(from: item, episode: result, sortedDate: item.itemLastUpdateDate)
-            if !episodes.contains(where: { $0.episode.id == content.episode.id }) {
-                return content
-            }
+            return makeEpisode(from: item, episode: result, sortedDate: item.itemLastUpdateDate)
         } else if isWatched {
             let nextSeasonNumber = item.seasonNumberUpNext + 1
             let nextEpisode = try? await network.fetchEpisode(tvID: item.id,
@@ -246,10 +249,7 @@ class UpNextViewModel: ObservableObject {
             let show = try? await network.fetchItem(id: item.itemId, type: .tvShow)
             let isReleased = show?.itemStatus == .ended ? true : nextEpisode.isItemReleased
             if isReleased && !isNextEpisodeWatched {
-                let content = makeEpisode(from: item, episode: nextEpisode, sortedDate: item.itemLastUpdateDate)
-                if !episodes.contains(where: { $0.episode.id == content.episode.id }) {
-                    return content
-                }
+                return makeEpisode(from: item, episode: nextEpisode, sortedDate: item.itemLastUpdateDate)
             }
         }
         return nil

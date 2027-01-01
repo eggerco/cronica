@@ -55,10 +55,12 @@ struct WatchlistItemCardView: View {
                                       popupType: $popupType,
                                       showPopup: $showPopup)
             }
+            .accessibilityLabel(content.itemTitle)
             HStack {
                 Text(content.itemTitle)
+                    .accessibilityHidden(true)
                     .font(.caption)
-                    .lineLimit(DrawingConstants.titleLineLimit)
+                    .rowLineLimit(DrawingConstants.titleLineLimit)
 #if os(tvOS)
                     .foregroundColor(isStackFocused ? .primary : .secondary)
                     .padding(.vertical, 4)

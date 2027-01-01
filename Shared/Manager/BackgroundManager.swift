@@ -152,6 +152,30 @@ final class BackgroundManager {
 		return targets
 	}
 	
+	/// Writes a refreshed item back. The persistence layer works on the view context, which is
+	/// main-queue only, and a refresh resumes on a background executor after its network call.
+	@MainActor
+	private func apply(_ content: ItemContent, to item: RefreshTarget) {
+		if content.itemCanNotify && item.shouldNotify {
+			if item.itemDate.areDifferentDates(with: content.itemFallbackDate) {
+				notifications.removeNotification(identifier: content.itemContentID)
+			}
+			if content.itemStatus == .cancelled {
+				notifications.removeNotification(identifier: content.itemContentID)
+			}
+			if content.itemFallbackDate.isLessThanTwoWeeksAway() {
+				notifications.schedule(content)
+			}
+		}
+		if item.itemDate.areDifferentDates(with: content.itemFallbackDate) || content.itemStatus == .cancelled {
+			CalendarManager.shared.removeEvent(identifier: content.itemContentID)
+		}
+		if !item.isArchive, content.itemStatus != .cancelled {
+			CalendarManager.shared.schedule(content)
+		}
+		PersistenceController.shared.update(item: content)
+	}
+
 	/// Updates every item in the items array, update it in CoreData if needed, and update notification schedule.
 	private func fetchUpdates(items: [RefreshTarget]) async {
 		for item in items {
@@ -170,24 +194,7 @@ final class BackgroundManager {
 	private func update(_ item: RefreshTarget) async {
 		do {
 			let content = try await self.network.fetchItem(id: item.itemId, type: item.media)
-			if content.itemCanNotify && item.shouldNotify {
-                if item.itemDate.areDifferentDates(with: content.itemFallbackDate) {
-                    notifications.removeNotification(identifier: content.itemContentID)
-                }
-                if content.itemStatus == .cancelled {
-                    notifications.removeNotification(identifier: content.itemContentID)
-                }
-                if content.itemFallbackDate.isLessThanTwoWeeksAway() {
-                    notifications.schedule(content)
-                }
-			}
-            if item.itemDate.areDifferentDates(with: content.itemFallbackDate) || content.itemStatus == .cancelled {
-                CalendarManager.shared.removeEvent(identifier: content.itemContentID)
-            }
-            if !item.isArchive, content.itemStatus != .cancelled {
-                CalendarManager.shared.schedule(content)
-            }
-			PersistenceController.shared.update(item: content)
+			await apply(content, to: item)
 		} catch {
 			AppLogger.background.error("Failed to refresh item \(item.contentID): \(error.localizedDescription)")
 #if !os(watchOS)

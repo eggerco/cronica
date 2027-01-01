@@ -24,7 +24,7 @@ struct ItemContentRowView: View {
 	var showNotificationDate = false
 	var body: some View {
 		NavigationLink(value: item) {
-			HStack {
+			ThumbnailRowLayout {
 				ZStack {
                     LazyImage(url: item.cardImageSmall) { state in
                         if let image = state.image {
@@ -57,7 +57,7 @@ struct ItemContentRowView: View {
                 .shadow(color: .black.opacity(0.2), radius: 2.5, x: 0, y: 2.5)
 				VStack(alignment: .leading, spacing: 6) {
                     Text(item.itemTitle)
-                        .lineLimit(DrawingConstants.textLimit)
+                        .rowLineLimit(DrawingConstants.textLimit)
                         .fontWeight(.medium)
                     Text(showNotificationDate ? item.itemNotificationDescription : item.itemSearchDescription)
                         .font(.caption)

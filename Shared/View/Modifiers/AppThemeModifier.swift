@@ -12,9 +12,14 @@ struct AppThemeModifier: ViewModifier {
     @StateObject private var settings = SettingsStore.shared
     @AppStorage(Self.defaultsKey) private var currentTheme: AppTheme = .system
     @Environment(\.colorScheme) var systemTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         content
             .environment(\.colorScheme, currentTheme.overrideTheme ?? systemTheme)
+            .symbolEffectsRemoved(reduceMotion)
+            .transaction { transaction in
+                if reduceMotion { transaction.animation = nil }
+            }
     }
 }
 

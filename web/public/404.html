@@ -6,7 +6,11 @@
   <title>Page Not Found — Cronica</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f9f9f9">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png">
   <link rel="stylesheet" href="/style.css">
 </head>
 
@@ -14,20 +18,29 @@
   <header class="navbar">
     <div class="logo">
       <a href="/" class="logo-link">
-        <img src="/assets/icon.png" alt="" class="logo-icon">
+        <img src="/assets/icon-64.png" alt="" class="logo-icon" width="24" height="24">
         <span class="logo-text">Cronica</span>
       </a>
     </div>
+    <nav aria-label="Primary">
+      <a href="/privacy/">Privacy</a>
+      <a href="https://x.com/CronicaApp" rel="noopener noreferrer" aria-label="Cronica on X">X</a>
+      <a href="mailto:support@cronica.watch">Support</a>
+    </nav>
   </header>
 
-  <section class="content-container">
-    <h1>Page not found</h1>
-    <p>The page you&apos;re looking for doesn&apos;t exist.</p>
-    <p><a href="/">Back to home</a></p>
-  </section>
+  <main class="details-shell">
+    <section class="details-card">
+      <h1>Page not found</h1>
+      <p class="details-copy">The page you&apos;re looking for doesn&apos;t exist or may have moved.</p>
+      <div class="details-actions">
+        <a href="/" class="button button-primary">Back to home</a>
+      </div>
+    </section>
+  </main>
 
   <footer class="site-footer">
-    <p>Copyright &copy; 2026 Egger, Inc. All rights reserved.</p>
+    <p>Copyright &copy; 2026 Egger &amp; Co. All rights reserved.</p>
   </footer>
 </body>
 

@@ -8,11 +8,7 @@
 import Foundation
 
 public extension Bundle {
-    static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "y,MM,dd"
-        return formatter
-    }()
+    static let dateFormatter = DateFormatter.fixedFormat("y,MM,dd")
     
     static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()

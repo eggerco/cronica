@@ -51,16 +51,60 @@ enum SimklImportMapper {
             throw error
         }
 
+        let episodeIDs = media == .tvShow ? await fetchEpisodeIDs(for: entry, showID: tmdbID) : [:]
+
         if !existed {
             persistence.save(content)
         } else {
             persistence.update(item: content)
         }
 
-        applyStatus(entry, to: content.itemContentID, media: media)
+        applyStatus(entry, to: content.itemContentID, media: media, episodeIDs: episodeIDs)
         SimklKnownItemsStore.insert(content.itemContentID)
         return existed ? .updated : .inserted
     }
+
+    /// TMDB episode IDs for each season the entry has watched episodes in: season → episode number → ID.
+    ///
+    /// SIMKL reports episodes by number, while watched episodes are stored by TMDB episode ID.
+    /// A season that can't be fetched is left out, so its episodes are skipped rather than stored wrongly.
+    static func fetchEpisodeIDs(for entry: SimklLibraryEntry, showID: Int) async -> EpisodeIDs {
+        let seasonNumbers = Set((entry.seasons ?? []).compactMap { season -> Int? in
+            guard let number = season.number,
+                  (season.episodes ?? []).contains(where: { $0.isWatched }) else { return nil }
+            return number
+        })
+        guard !seasonNumbers.isEmpty else { return [:] }
+
+        return await withTaskGroup(of: (Int, [Int: Int]?).self) { group in
+            for number in seasonNumbers {
+                group.addTask {
+                    guard let season = try? await NetworkService.shared.fetchSeason(id: showID, season: number) else {
+                        return (number, nil)
+                    }
+                    var ids: [Int: Int] = [:]
+                    for episode in season.episodes ?? [] {
+                        if let episodeNumber = episode.episodeNumber {
+                            ids[episodeNumber] = episode.id
+                        }
+                    }
+                    return (number, ids)
+                }
+            }
+            var result: EpisodeIDs = [:]
+            for await (number, ids) in group {
+                if let ids {
+                    result[number] = ids
+                } else {
+                    AppLogger.network.error("SIMKL import could not load season \(number) of show \(showID); its episodes were skipped.")
+                }
+            }
+            return result
+        }
+    }
+
+    /// Season number → episode number → TMDB episode ID.
+    typealias EpisodeIDs = [Int: [Int: Int]]
 
     /// Maps SIMKL status / episode progress onto an existing Cronica watchlist item.
     @MainActor
@@ -68,6 +112,7 @@ enum SimklImportMapper {
         _ entry: SimklLibraryEntry,
         to contentID: String,
         media: MediaType,
+        episodeIDs: EpisodeIDs = [:],
         persistence: PersistenceController = .shared
     ) {
         guard let item = persistence.fetch(for: contentID) else { return }
@@ -82,13 +127,13 @@ enum SimklImportMapper {
             item.watched = false
             item.isWatching = true
             item.isArchive = false
-            applyEpisodes(entry, to: item)
+            applyEpisodes(entry, to: item, episodeIDs: episodeIDs)
         case .completed:
             item.watched = true
             item.isWatching = false
             item.isArchive = false
             if media == .tvShow {
-                applyEpisodes(entry, to: item)
+                applyEpisodes(entry, to: item, episodeIDs: episodeIDs)
             }
         case .dropped:
             item.watched = false
@@ -116,22 +161,60 @@ enum SimklImportMapper {
     }
 
     @MainActor
-    private static func applyEpisodes(_ entry: SimklLibraryEntry, to item: WatchlistItem) {
+    private static func applyEpisodes(_ entry: SimklLibraryEntry, to item: WatchlistItem, episodeIDs: EpisodeIDs) {
         guard let seasons = entry.seasons, !seasons.isEmpty else { return }
-        var watched = item.watchedEpisodes ?? ""
+
+        // Stored as "-<TMDB episode ID>@<season>" back to back. Work on whole tokens: a substring
+        // check would treat "-5@1" as present whenever "-5@10" is.
+        var tokens: [String] = []
+        var known = Set<String>()
+        for piece in (item.watchedEpisodes ?? "").split(separator: "-") where piece.contains("@") {
+            let token = "-\(piece)"
+            if known.insert(token).inserted { tokens.append(token) }
+        }
+
+        var lastWatched: (season: Int, number: Int, id: Int)?
         for season in seasons {
-            guard let seasonNumber = season.number else { continue }
+            guard let seasonNumber = season.number, let ids = episodeIDs[seasonNumber] else { continue }
+            let idsInSeason = Set(ids.values)
             for episode in season.episodes ?? [] {
-                guard episode.isWatched, let episodeNumber = episode.number else { continue }
-                let token = episodeToken(episode: episodeNumber, season: seasonNumber)
-                if !watched.contains(token) {
-                    watched.append(token)
+                guard episode.isWatched, let number = episode.number, let id = ids[number] else { continue }
+                // Earlier imports stored the episode number in place of the ID, which nothing else
+                // in the app can match. Drop that token unless it is a real episode ID of this season.
+                let numberToken = episodeToken(episodeID: number, season: seasonNumber)
+                if !idsInSeason.contains(number), known.remove(numberToken) != nil {
+                    tokens.removeAll { $0 == numberToken }
+                }
+                let token = episodeToken(episodeID: id, season: seasonNumber)
+                if known.insert(token).inserted { tokens.append(token) }
+                if lastWatched == nil || (seasonNumber, number) > (lastWatched!.season, lastWatched!.number) {
+                    lastWatched = (seasonNumber, number, id)
                 }
             }
         }
+
+        let watched = tokens.joined()
         item.watchedEpisodes = watched
         if !watched.isEmpty {
             item.isWatching = item.isWatching || !(entry.status == .completed)
+        }
+
+        // Point Up Next at the episode after the last one watched, the way marking it in the app
+        // does. Without this Up Next offers S1E1 again, and marking a watched episode un-watches it.
+        guard let lastWatched, entry.status != .completed else { return }
+        let hasNextInSeason = episodeIDs[lastWatched.season]?[lastWatched.number + 1] != nil
+        let next = hasNextInSeason
+            ? (season: lastWatched.season, number: lastWatched.number + 1)
+            : (season: lastWatched.season + 1, number: 1)
+        let current = (Int(item.seasonNumberUpNext), Int(item.nextEpisodeNumberUpNext))
+        if (next.season, next.number) > current {
+            item.seasonNumberUpNext = Int64(next.season)
+            item.nextEpisodeNumberUpNext = Int64(next.number)
+            item.lastSelectedSeason = Int64(lastWatched.season)
+            item.lastWatchedEpisode = Int64(lastWatched.id)
+            if !item.hideFromUpNext {
+                item.displayOnUpNext = true
+            }
         }
     }
 
@@ -171,20 +254,7 @@ enum SimklImportMapper {
         return day.date(from: value)
     }
 
-    static func episodeToken(episode: Int, season: Int) -> String {
-        "-\(episode)@\(season)"
-    }
-
-    static func watchedEpisodeTokens(from entry: SimklLibraryEntry) -> [String] {
-        guard let seasons = entry.seasons else { return [] }
-        var tokens: [String] = []
-        for season in seasons {
-            guard let seasonNumber = season.number else { continue }
-            for episode in season.episodes ?? [] {
-                guard episode.isWatched, let episodeNumber = episode.number else { continue }
-                tokens.append(episodeToken(episode: episodeNumber, season: seasonNumber))
-            }
-        }
-        return tokens
+    static func episodeToken(episodeID: Int, season: Int) -> String {
+        "-\(episodeID)@\(season)"
     }
 }

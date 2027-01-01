@@ -221,11 +221,14 @@ extension PersistenceController {
 #if canImport(AppIntents) && !os(watchOS) && !os(tvOS) && !CRONICA_SHARE_EXTENSION
         SiriShortcutRefreshBridge.refreshIfAvailable()
         if item.isWatched {
+            let donatedTitle = item.itemTitle
+            let donatedContentID = item.itemContentID
+            let donatedMedia = item.itemMedia
             Task {
                 await SiriIntentDonation.donateMarkedWatched(
-                    title: item.itemTitle,
-                    contentID: item.itemContentID,
-                    media: item.itemMedia
+                    title: donatedTitle,
+                    contentID: donatedContentID,
+                    media: donatedMedia
                 )
             }
         }
@@ -322,9 +325,12 @@ extension PersistenceController {
         }
 #endif
         if !item.isArchive {
-            Task {
-                let newValues = try? await NetworkService.shared.fetchItem(id: item.itemId,
-                                                                     type: item.itemMedia)
+            let refreshID = item.itemId
+            let refreshMedia = item.itemMedia
+            // Main actor: the write below goes through the view context.
+            Task { @MainActor in
+                let newValues = try? await NetworkService.shared.fetchItem(id: refreshID,
+                                                                     type: refreshMedia)
                 guard let newValues else { return }
                 self.update(item: newValues)
 #if !CRONICA_SHARE_EXTENSION
@@ -437,13 +443,13 @@ extension PersistenceController {
     
     // MARK: Episode
     func updateEpisodeList(to item: WatchlistItem, show: Int, episodes: [Episode]) {
-        var watched = ""
+        var watched = item.watchedEpisodes ?? ""
         for episode in episodes {
 			if !watched.contains("-\(episode.id)@\(episode.itemSeasonNumber)") {
 				watched.append("-\(episode.id)@\(episode.itemSeasonNumber)")
 			}
         }
-        item.watchedEpisodes?.append(watched)
+        item.watchedEpisodes = watched
         item.isWatching = true
         if let lastWatched = episodes.last {
             item.lastSelectedSeason = Int64(lastWatched.itemSeasonNumber)

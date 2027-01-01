@@ -25,6 +25,7 @@ struct WatchEpisodeButton: View {
                                   value: isWatched)
                 Text("Watched")
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .padding(.top, 2)
                     .font(.caption)
             }
@@ -83,8 +84,14 @@ extension WatchEpisodeButton {
         let item = persistence.fetch(for: contentId)
         guard let item else { return }
         persistence.updateWatchedEpisodes(for: item, with: episode)
+        let isNowWatched = !isWatched
         await MainActor.run {
-            withAnimation { self.isWatched.toggle() }
+            withAnimation { self.isWatched = isNowWatched }
+        }
+        guard isNowWatched else {
+            // An episode that was just unmarked is the one to watch next.
+            persistence.updateUpNext(item, episode: episode)
+            return
         }
         let nextEpisode = await EpisodeHelper().fetchNextEpisode(for: self.episode, show: show)
         guard let nextEpisode else { return }

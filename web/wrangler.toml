@@ -1,22 +1,30 @@
 name = "cronica"
 main = "src/worker.ts"
-compatibility_date = "2026-08-26"
+compatibility_date = "2026-10-30"
 workers_dev = false
 preview_urls = false
 
 [observability]
+enabled = true
+
 [observability.logs]
 enabled = true
 head_sampling_rate = 1
 invocation_logs = true
 persist = true
 
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
-# Worker must run before asset 404-page for dynamic share pages and AASA Content-Type.
+# Static pages/assets are served directly from Cloudflare Assets with public/_headers
+# (and cronica.watch -> www.cronica.watch is handled via Cloudflare Rules).
+# Only dynamic /details pages and AASA Content-Type need to invoke the Worker first.
 run_worker_first = [
   "/.well-known/*",
   "/apple-app-site-association",

@@ -14,11 +14,11 @@ struct InfoSegmentView: View {
         if let info {
             VStack(alignment: .leading) {
                 Text(title)
-                    .lineLimit(1)
+                    .rowLineLimit(1)
                     .font(.body)
                     .foregroundColor(.secondary)
                 Text(info)
-                    .lineLimit(1)
+                    .rowLineLimit(1)
                     .font(.body)
             }
         }

@@ -9,6 +9,9 @@ import CronicaCore
 actor TMDBAccountAPIClient {
     static let shared = TMDBAccountAPIClient()
 
+    /// Ephemeral: TMDB takes `session_id` as a query parameter, and the shared session's
+    /// on-disk cache would store those URLs.
+    private let session = URLSession(configuration: .ephemeral)
     private let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -210,7 +213,7 @@ actor TMDBAccountAPIClient {
         let data: Data
         let http: HTTPURLResponse
         do {
-            let result = try await URLSession.shared.data(for: request)
+            let result = try await session.data(for: request)
             data = result.0
             guard let response = result.1 as? HTTPURLResponse else {
                 throw LibraryImportError.invalidResponse
@@ -321,7 +324,7 @@ actor TMDBAccountAPIClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await session.data(for: request)
         } catch {
             if let failure = TMDBConnectionFailure.classify(error) {
                 throw failure

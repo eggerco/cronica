@@ -87,6 +87,23 @@ extension View {
         modifier(HoverEffectModifier())
     }
 
+    /// Line limit for text in rows and grids. Lifted at accessibility text sizes, where a couple of
+    /// lines would cut most titles.
+    func rowLineLimit(_ limit: Int) -> some View {
+        modifier(AccessibleLineLimitModifier(limit: limit, isInRail: false))
+    }
+
+    /// Line limit for captions in horizontal rails. Lazy stacks size themselves from the first
+    /// cards, so accessibility text sizes get more lines with a fixed height instead of no limit.
+    func railLineLimit(_ limit: Int) -> some View {
+        modifier(AccessibleLineLimitModifier(limit: limit, isInRail: true))
+    }
+
+    /// Caps text drawn inside fixed-size artwork, where larger text would only be cut off.
+    func artworkTextSize() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
     func appTheme() -> some View {
         modifier(AppThemeModifier())
     }
@@ -171,4 +188,37 @@ extension View {
         }
     }
 #endif
+}
+
+private struct AccessibleLineLimitModifier: ViewModifier {
+    let limit: Int
+    let isInRail: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if !dynamicTypeSize.isAccessibilitySize {
+            content.lineLimit(limit)
+        } else if isInRail {
+            // The cards have a fixed width, so the largest sizes would break words apart.
+            content
+                .lineLimit(max(limit, 3), reservesSpace: true)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        } else {
+            content.lineLimit(nil)
+        }
+    }
+}
+
+/// Lays a thumbnail and its text side by side, or stacked at accessibility text sizes so the text
+/// gets the full width.
+struct ThumbnailRowLayout<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout())
+        layout { content }
+    }
 }

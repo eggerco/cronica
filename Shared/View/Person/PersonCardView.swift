@@ -144,8 +144,9 @@ struct PersonCardView: View {
                     .font(.callout)
                     .foregroundColor(.white)
                     .fontWeight(.semibold)
-                    .lineLimit(DrawingConstants.lineLimit)
-                    .padding(.leading, 6)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 6)
                 Spacer()
             }
             HStack {
@@ -153,11 +154,12 @@ struct PersonCardView: View {
                     .foregroundColor(.white)
                     .font(.caption)
                     .lineLimit(DrawingConstants.lineLimit)
-                    .padding(.leading, 6)
+                    .padding(.horizontal, 6)
                 Spacer()
             }
         }
         .padding(.bottom)
+        .artworkTextSize()
     }
 }
 

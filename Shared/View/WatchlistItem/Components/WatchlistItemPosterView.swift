@@ -89,7 +89,7 @@ struct WatchlistItemPosterView: View {
             image
             HStack {
                 Text(content.itemTitle)
-                    .lineLimit(2)
+                    .rowLineLimit(2)
                     .foregroundColor(.secondary)
                     .font(.caption)
                     .accessibilityHidden(true)

@@ -130,7 +130,9 @@ struct WatchProvidersList: View {
             Text(item.providerTitle)
                 .font(.caption)
                 .foregroundColor(.secondary)
-                .lineLimit(DrawingConstants.lineLimits)
+                .lineLimit(DrawingConstants.lineLimits, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+                .artworkTextSize()
                 .padding(.leading, 2)
 #endif
         }
@@ -148,7 +150,7 @@ private struct DrawingConstants {
     static let imageWidth: CGFloat = 120
     static let imageHeight: CGFloat = 120
 #endif
-    static let lineLimits: Int = 1
+    static let lineLimits: Int = 2
 }
 
 #Preview {

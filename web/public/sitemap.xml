@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap.xml">
   <url>
     <loc>https://www.cronica.watch/</loc>
   </url>
   <url>
     <loc>https://www.cronica.watch/privacy/</loc>
-  </url>
-  <url>
-    <loc>https://www.cronica.watch/details</loc>
   </url>
 </urlset>

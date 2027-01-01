@@ -39,6 +39,9 @@ struct PersistenceController {
     let container: NSPersistentCloudKitContainer
     /// Set when the persistent store fails to load in Release (DEBUG still traps).
     static private(set) var storeLoadError: NSError?
+    /// True in an extension when the app has not created the shared store yet. The extension then
+    /// runs on a throwaway in-memory store and must not report anything as saved.
+    static private(set) var isSharedStoreUnavailable = false
 
     var didFailToLoadStore: Bool { Self.storeLoadError != nil }
 
@@ -65,8 +68,22 @@ struct PersistenceController {
             // Watch keeps its own CloudKit-backed store and syncs through iCloud.
 #if os(iOS)
             if let sharedStoreURL = Self.sharedAppGroupStoreURL() {
-                Self.migrateLegacyStoreIfNeeded(to: sharedStoreURL)
-                description.url = sharedStoreURL
+#if CRONICA_SHARE_EXTENSION || CRONICA_WIDGET_EXTENSION
+                // Only the app can see the pre-App-Group store. If an extension created the shared
+                // store first, the app would find it on next launch and skip the migration for good.
+                if FileManager.default.fileExists(atPath: sharedStoreURL.path) {
+                    description.url = sharedStoreURL
+                } else {
+                    Self.isSharedStoreUnavailable = true
+                    description.url = URL(fileURLWithPath: "/dev/null")
+                }
+#else
+                let legacyStoreURL = NSPersistentContainer
+                    .defaultDirectoryURL()
+                    .appendingPathComponent(Self.sharedStoreFileName)
+                description.url = Self.resolveStoreURL(sharedStoreURL: sharedStoreURL,
+                                                       legacyStoreURL: legacyStoreURL)
+#endif
             }
 #endif
 
@@ -104,12 +121,10 @@ struct PersistenceController {
         }
 
         // CloudKit schema is managed in CloudKit Console (not in-app). After Core Data
-        // model changes, add matching fields on CD_* record types in Development, then
-        // Deploy Schema Changes → Production. Attribute names must match what
-        // NSPersistentCloudKitContainer expects (typically CD_ prefixes).
-        // Model v5 (Date Added + manual list order) still needs Production deploy of:
-        //   CD_WatchlistItem: CD_dateAdded (Date/Time), CD_manualOrder (Int64)
-        //   CD_CustomList:    CD_itemOrder (String)
+        // model changes, add matching CD_* fields on the record types in Development, then
+        // Deploy Schema Changes → Production before releasing. One missing field makes CloudKit
+        // reject every upload: CD_numberOfEpisodes did from August 2026 to January 2027.
+        // testEveryModelFieldIsDeployedToCloudKit lists what is deployed.
         // Container: iCloud.dev.alexandremadeira.Story
         container.loadPersistentStores { _, error in
             if let error = error as NSError? {
@@ -238,36 +253,70 @@ struct PersistenceController {
         return directory.appendingPathComponent(sharedStoreFileName)
     }
 
-    /// Copies a pre-App-Group store into the shared container once so users keep their data.
-    private static func migrateLegacyStoreIfNeeded(to sharedStoreURL: URL) {
+    /// Picks the store to open, copying a pre-App-Group library into the shared container first.
+    ///
+    /// When the copy fails this returns the legacy URL, so the library stays visible and the
+    /// migration is retried on the next launch instead of an empty shared store taking its place.
+    static func resolveStoreURL(sharedStoreURL: URL, legacyStoreURL: URL) -> URL {
         let fileManager = FileManager.default
-        guard !fileManager.fileExists(atPath: sharedStoreURL.path) else { return }
-
-        let legacyURL = NSPersistentContainer
-            .defaultDirectoryURL()
-            .appendingPathComponent(sharedStoreFileName)
-        guard fileManager.fileExists(atPath: legacyURL.path) else { return }
+        if fileManager.fileExists(atPath: sharedStoreURL.path) { return sharedStoreURL }
+        guard fileManager.fileExists(atPath: legacyStoreURL.path) else { return sharedStoreURL }
 
         do {
-            try copySQLiteStore(from: legacyURL, to: sharedStoreURL)
+            try copySQLiteStore(from: legacyStoreURL, to: sharedStoreURL)
             AppLogger.persistence.info("Migrated watchlist store into App Group container.")
+            return sharedStoreURL
         } catch {
             AppLogger.persistence.error(
                 "Failed to migrate watchlist store to App Group: \(error.localizedDescription)"
             )
+#if !CRONICA_SHARE_EXTENSION && !CRONICA_WIDGET_EXTENSION
+            SentryManager.capture(error, context: ["source": "PersistenceController.resolveStoreURL"])
+#endif
+            return legacyStoreURL
         }
     }
 
-    private static func copySQLiteStore(from source: URL, to destination: URL) throws {
+    /// Copies a SQLite store and its sidecars so that the destination either holds all of it or
+    /// nothing: everything is staged next to the destination, then moved with the main file last.
+    static func copySQLiteStore(from source: URL, to destination: URL) throws {
         let fileManager = FileManager.default
-        try fileManager.copyItem(at: source, to: destination)
-        for suffix in ["-shm", "-wal"] {
+        let sidecarSuffixes = ["-wal", "-shm"]
+        let staging = destination
+            .deletingLastPathComponent()
+            .appendingPathComponent(".migration-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: staging) }
+
+        func staged(_ suffix: String) -> URL {
+            URL(fileURLWithPath: staging.appendingPathComponent(destination.lastPathComponent).path + suffix)
+        }
+        func final(_ suffix: String) -> URL {
+            URL(fileURLWithPath: destination.path + suffix)
+        }
+
+        try fileManager.copyItem(at: source, to: staged(""))
+        for suffix in sidecarSuffixes {
             let sourceSidecar = URL(fileURLWithPath: source.path + suffix)
-            let destinationSidecar = URL(fileURLWithPath: destination.path + suffix)
-            if fileManager.fileExists(atPath: sourceSidecar.path),
-               !fileManager.fileExists(atPath: destinationSidecar.path) {
-                try fileManager.copyItem(at: sourceSidecar, to: destinationSidecar)
+            if fileManager.fileExists(atPath: sourceSidecar.path) {
+                try fileManager.copyItem(at: sourceSidecar, to: staged(suffix))
             }
+        }
+
+        // A sidecar left by an interrupted attempt would be replayed into the new store.
+        for suffix in sidecarSuffixes where fileManager.fileExists(atPath: final(suffix).path) {
+            try fileManager.removeItem(at: final(suffix))
+        }
+
+        var moved: [URL] = []
+        do {
+            for suffix in sidecarSuffixes + [""] where fileManager.fileExists(atPath: staged(suffix).path) {
+                try fileManager.moveItem(at: staged(suffix), to: final(suffix))
+                moved.append(final(suffix))
+            }
+        } catch {
+            for url in moved { try? fileManager.removeItem(at: url) }
+            throw error
         }
     }
 #endif

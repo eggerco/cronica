@@ -33,8 +33,8 @@ struct FeaturedHomeSectionView: View {
                                 showPopup: $showPopup,
                                 popupType: $popupType
                             )
-                            .padding(.leading, item.id == items.first?.id ? 16 : 0)
-                            .padding(.trailing, item.id == items.last?.id ? 16 : 0)
+                            .padding(.leading, item.id == items.first?.id ? FeaturedDrawingConstants.edgeInset : 0)
+                            .padding(.trailing, item.id == items.last?.id ? FeaturedDrawingConstants.edgeInset : 0)
                         }
                     }
                     .padding(.top, 8)
@@ -63,19 +63,33 @@ private struct FeaturedItemCardView: View {
         NavigationLink(value: item) {
             VStack(alignment: .leading, spacing: 10) {
                 poster
-                Text(item.itemTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .fontDesign(.rounded)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                if let overview = trimmedOverview {
-                    Text(overview)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(item.itemTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .fontDesign(.rounded)
+                        .foregroundStyle(.primary)
+#if os(tvOS)
+                        .lineLimit(2, reservesSpace: true)
+#else
+                        .railLineLimit(2)
+#endif
                         .multilineTextAlignment(.leading)
+                    if let overview = trimmedOverview {
+                        Text(overview)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+#if os(tvOS)
+                            .lineLimit(2, reservesSpace: true)
+#else
+                            .railLineLimit(2)
+#endif
+                            .multilineTextAlignment(.leading)
+                    }
                 }
+#if os(tvOS)
+                // The card button style draws a background behind the text.
+                .padding([.horizontal, .bottom], 14)
+#endif
             }
             .frame(width: FeaturedDrawingConstants.cardWidth, alignment: .leading)
         }
@@ -160,9 +174,11 @@ private enum FeaturedDrawingConstants {
 #if os(tvOS)
     static let cardWidth: CGFloat = 260
     static let posterHeight: CGFloat = 390
+    static let edgeInset: CGFloat = 64
 #else
     static let cardWidth: CGFloat = 200
     static let posterHeight: CGFloat = 300
+    static let edgeInset: CGFloat = 16
 #endif
     static let cornerRadius: CGFloat = 16
 }

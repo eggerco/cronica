@@ -24,6 +24,7 @@ struct EpisodeFrameView: View {
     @StateObject private var settings: SettingsStore = .shared
     let showCover: URL?
     @State private var showConfirmation = false
+    @State private var showNotReleasedAlert = false
 #if os(tvOS)
     @FocusState var isFocused
 #endif
@@ -46,6 +47,9 @@ struct EpisodeFrameView: View {
         }
         .focused($isFocused)
         .padding(.top)
+        .onChange(of: checkedIfWatched) { _, check in
+            if check { refreshWatchedStatus() }
+        }
 #else
         VStack {
             image
@@ -80,13 +84,7 @@ struct EpisodeFrameView: View {
             }
         }
         .onChange(of: checkedIfWatched) { _, check in
-            if check {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    withAnimation {
-                        isWatched = persistence.isEpisodeSaved(show: show, season: season, episode: episode.id)
-                    }
-                }
-            }
+            if check { refreshWatchedStatus() }
         }
 #endif
     }
@@ -97,6 +95,7 @@ struct EpisodeFrameView: View {
                 Text("Episode \(episode.itemEpisodeNumber)")
                     .font(.caption2)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
 #if !os(tvOS)
                     .foregroundColor(.secondary)
 #else
@@ -106,6 +105,7 @@ struct EpisodeFrameView: View {
                     Text("• \(runtime)")
                         .font(.caption2)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.5)
 #if !os(tvOS)
                         .foregroundColor(.secondary)
 #else
@@ -122,7 +122,7 @@ struct EpisodeFrameView: View {
 #if os(tvOS)
                     .foregroundColor(isFocused ? .primary : .secondary)
 #endif
-                    .lineLimit(1)
+                    .railLineLimit(1)
                 Spacer()
             }
 #if !os(tvOS)
@@ -130,7 +130,7 @@ struct EpisodeFrameView: View {
                 Text(episode.itemOverview)
                     .redacted(reason: isWatched ? [] : settings.hideEpisodesTitles ? .placeholder : [])
                     .font(.caption)
-                    .lineLimit(2)
+                    .railLineLimit(2)
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
                 Spacer()
@@ -142,7 +142,7 @@ struct EpisodeFrameView: View {
     
     private var image: some View {
         Button {
-            if settings.markEpisodeWatchedOnTap, settings.askConfirmationToMarkEpisodeWatched {
+            if settings.markEpisodeWatchedOnTap, settings.askConfirmationToMarkEpisodeWatched, !isWatched {
                 showConfirmation.toggle()
             } else if settings.markEpisodeWatchedOnTap, !settings.askConfirmationToMarkEpisodeWatched {
                 markAsWatched()
@@ -207,30 +207,60 @@ struct EpisodeFrameView: View {
         } message: {
             Text("Mark Episode \(episode.itemEpisodeNumber) from season \(episode.itemSeasonNumber) of \(showTitle) as Watched?")
         }
+        .alert("Not Released Yet", isPresented: $showNotReleasedAlert) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("You can mark this episode as watched after it has aired.")
+        }
+        .onChange(of: isWatched) { _, _ in syncWatchlistStatus() }
     }
     
+    private func refreshWatchedStatus() {
+        withAnimation {
+            isWatched = persistence.isEpisodeSaved(show: show, season: season, episode: episode.id)
+        }
+    }
+
     private func markAsWatched() {
+        if !isWatched && !episode.isItemReleased {
+            showNotReleasedAlert = true
+            return
+        }
         Task {
-            let contentId = "\(show)@\(MediaType.tvShow.toInt)"
-            let isItemInWatchlist = persistence.isItemSaved(id: contentId)
-            if !isItemInWatchlist {
+            guard let item = await savedShow() else { return }
+            persistence.updateWatchedEpisodes(for: item, with: episode)
+            let isNowWatched = !isWatched
+            withAnimation { isWatched = isNowWatched }
+            guard isNowWatched else {
+                // An episode that was just unmarked is the one to watch next.
+                persistence.updateUpNext(item, episode: episode)
                 return
             }
-            persistence.updateEpisodeList(show: show, season: season, episode: episode.id)
-            withAnimation { isWatched.toggle() }
             let nextEpisode = await EpisodeHelper().fetchNextEpisode(for: episode, show: show)
             if let nextEpisode {
-                guard let item = persistence.fetch(for: contentId) else { return }
                 persistence.updateUpNext(item, episode: nextEpisode)
             }
         }
     }
-    
-    private func addToWatchlist() async {
-        guard let item = try? await NetworkService.shared.fetchItem(id: show, type: .tvShow) else { return }
-        PersistenceController.shared.save(item)
-        await MainActor.run {
-            withAnimation { isInWatchlist.toggle() }
+
+    /// The show this episode belongs to, added to the watchlist first when it is not there yet.
+    private func savedShow() async -> WatchlistItem? {
+        let contentId = "\(show)@\(MediaType.tvShow.toInt)"
+        if let item = persistence.fetch(for: contentId) { return item }
+        guard let content = try? await network.fetchItem(id: show, type: .tvShow) else { return nil }
+        persistence.save(content)
+        if content.itemCanNotify && content.itemFallbackDate.isLessThanTwoWeeksAway() {
+            NotificationManager.shared.schedule(content)
+        }
+        CalendarManager.shared.schedule(content)
+        withAnimation { isInWatchlist = true }
+        return persistence.fetch(for: contentId)
+    }
+
+    /// The context menu and the episode sheet can also add the show while marking an episode.
+    private func syncWatchlistStatus() {
+        if !isInWatchlist, persistence.isItemSaved(id: "\(show)@\(MediaType.tvShow.toInt)") {
+            isInWatchlist = true
         }
     }
     
@@ -255,8 +285,7 @@ struct EpisodeFrameView: View {
                 }
                 currentFetchedSeason += 1
             }
-            let contentId = "\(show)@\(MediaType.tvShow.toInt)"
-            guard let listItem = persistence.fetch(for: contentId) else { return }
+            guard let listItem = await savedShow() else { return }
             persistence.updateEpisodeList(to: listItem, show: show, episodes: allEpisodes)
             checkedIfWatched = true
         }
@@ -284,6 +313,7 @@ private struct EpisodeFrameImageView: View {
                             .font(.body)
                             .fontDesign(.rounded)
                             .lineLimit(1)
+                            .artworkTextSize()
                             .padding()
                         Spacer()
                     }

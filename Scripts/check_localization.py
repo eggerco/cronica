@@ -50,6 +50,42 @@ def is_format_only(value: str) -> bool:
     return len(stripped.strip()) < 2
 
 
+PLACEHOLDER = re.compile(r"%(?:(\d+)\$)?(?:\.\d+)?(lld|ld|d|@|lf|f)")
+
+
+def localized_values(localization: dict) -> list[str]:
+    """Every value of a localization: the plain string or each of its plural forms."""
+    if "stringUnit" in localization:
+        return [localization["stringUnit"]["value"]]
+    plural = localization.get("variations", {}).get("plural", {})
+    return [form["stringUnit"]["value"] for form in plural.values()]
+
+
+def placeholder_types(value: str) -> dict[int, str]:
+    """Maps each argument position to its kind, honoring numbered placeholders."""
+    found = {}
+    for index, match in enumerate(PLACEHOLDER.finditer(value.replace("%%", "")), start=1):
+        found[int(match[1] or index)] = "@" if match[2] == "@" else match[2][-1]
+    return found
+
+
+def placeholder_mismatches(strings: dict) -> list[str]:
+    """Translations that read an argument as the wrong type, which crashes when formatted.
+
+    A translation that reorders arguments has to number them (`%2$@ … %1$lld`).
+    """
+    problems = []
+    for key, entry in strings.items():
+        localizations = entry.get("localizations", {})
+        english = (localized_values(localizations.get("en", {})) or [key])[0]
+        expected = placeholder_types(key) or placeholder_types(english)
+        for locale, localization in localizations.items():
+            for value in localized_values(localization):
+                if placeholder_types(value) != expected:
+                    problems.append(f"{locale}: {key!r} -> {value!r}")
+    return problems
+
+
 def main() -> int:
     data = json.loads(XCSTRINGS.read_text(encoding="utf-8"))
     strings = data["strings"]
@@ -64,8 +100,8 @@ def main() -> int:
         identical = 0
         for key, entry in strings.items():
             locs = entry.get("localizations", {})
-            en = locs.get("en", {}).get("stringUnit", {}).get("value") or key
-            val = locs.get(locale, {}).get("stringUnit", {}).get("value")
+            en = (localized_values(locs.get("en", {})) or [key])[0]
+            val = (localized_values(locs.get(locale, {})) or [None])[0]
             if val is None:
                 missing += 1
             elif locale != "en" and val == en and en not in ALLOW_IDENTICAL and not is_format_only(en):
@@ -76,9 +112,16 @@ def main() -> int:
         print(f"{locale:8} {coverage}/{total} ({coverage / total * 100:.1f}%) {status}")
         issues += missing
 
+    mismatches = placeholder_mismatches(strings)
+    if mismatches:
+        print("\nPlaceholders that do not match the source string:")
+        for problem in mismatches:
+            print(f"  {problem}")
+    issues += len(mismatches)
+
     print()
     if issues:
-        print(f"Found {issues} missing translation(s).")
+        print(f"Found {issues} missing or mismatched translation(s).")
         return 1
     print("All catalog locales are complete.")
     return 0

@@ -10,11 +10,7 @@ import Foundation
 public final class NetworkService: Sendable {
     public static let shared = NetworkService()
     private let decoder = JSONDecoder()
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy,MM,dd"
-        return formatter
-    }()
+    private static let dateFormatter = DateFormatter.fixedFormat("yyyy,MM,dd")
     
     private init() {
         decoder.keyDecodingStrategy = .convertFromSnakeCase

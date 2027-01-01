@@ -21,7 +21,7 @@ struct WatchlistItemRowView: View {
     @Binding var popupType: ActionPopupItems?
     var body: some View {
         NavigationLink(value: content) {
-            HStack {
+            ThumbnailRowLayout {
                 ZStack {
                     LazyImage(url: content.backCompatibleSmallCardImage) { state in
                         if let image = state.image {
@@ -65,7 +65,7 @@ struct WatchlistItemRowView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(content.itemTitle)
-                            .lineLimit(DrawingConstants.textLimit)
+                            .rowLineLimit(DrawingConstants.textLimit)
                             .font(.callout)
                             .fontDesign(.rounded)
                             .fontWeight(.medium)
@@ -90,7 +90,7 @@ struct WatchlistItemRowView: View {
 #else
                         if let watchedLabel = content.itemWatchedDateLabel {
                             Text("\(content.itemMedia.title) • \(String(localized: "Watched")) \(watchedLabel)")
-                                .lineLimit(1)
+                                .rowLineLimit(1)
                                 .fontDesign(.rounded)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
@@ -102,7 +102,7 @@ struct WatchlistItemRowView: View {
                         } else {
                             if settings.showDateOnWatchlist {
                                 Text("\(content.itemMedia.title) • \(content.itemReleaseDateQuickInfo)")
-                                    .lineLimit(1)
+                                    .rowLineLimit(1)
                                     .fontDesign(.rounded)
                                     .font(.caption)
                                     .foregroundColor(.secondary)

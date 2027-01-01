@@ -47,7 +47,27 @@ struct ItemContentDetails: View {
     @FocusState var isWatchlistButtonFocused: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
+#if os(iOS)
+    @State private var viewWidth: CGFloat = 0
+    /// The iPad tab bar is centered in the navigation bar and is drawn over toolbar items that
+    /// reach under it, so the full row of actions only fits on wide windows.
+    private var showsExpandedToolbar: Bool {
+        horizontalSizeClass == .regular && viewWidth >= DrawingConstants.expandedToolbarMinWidth
+    }
+#endif
+    /// Width of the title, overview, and actions column next to the poster.
+    private var headerColumnWidth: CGFloat {
+#if os(iOS)
+        let posterSpace = DrawingConstants.posterWidth + 92
+        let infoPanelSpace: CGFloat = viewWidth >= DrawingConstants.sideInfoPanelMinWidth ? 320 : 0
+        return min(max(viewWidth - posterSpace - infoPanelSpace, 360), 560)
+#else
+        360
+#endif
+    }
+
     // MARK: Animation properties
     @State private var animateFavorite = false
     var body: some View {
@@ -67,13 +87,16 @@ struct ItemContentDetails: View {
             }
         }
         .accessibilityIdentifier("Item Content Details View")
+#if os(iOS)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewWidth = $0 }
+#endif
 #if !os(tvOS)
         .toolbar {
 #if os(iOS)
             if horizontalSizeClass == .regular {
                 ToolbarItem {
                     HStack {
-                        if viewModel.isInWatchlist {
+                        if viewModel.isInWatchlist, showsExpandedToolbar {
                             if type == .movie {
                                 favoriteButtonToolbar
                             } else {
@@ -188,7 +211,7 @@ struct ItemContentDetails: View {
             
             Text(title)
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
+                .rowLineLimit(3)
                 .font(.title)
                 .fontDesign(.rounded)
                 .fontWeight(.bold)
@@ -324,7 +347,7 @@ struct ItemContentDetails: View {
                             }
                         Spacer()
                     }
-                    .frame(maxWidth: 460)
+                    .frame(maxWidth: max(460, headerColumnWidth))
                     .padding(.bottom)
                     .popover(isPresented: $showOverview) {
                         if let overview = viewModel.content?.itemOverview {
@@ -383,7 +406,7 @@ struct ItemContentDetails: View {
                                        averageReviewScore: viewModel.tmdbReviews.averageRatingLabel)
                         .padding(.top, 8)
                 }
-                .frame(width: 360)
+                .frame(width: headerColumnWidth)
                 
                 ViewThatFits {
                     quickInformationBoxView
@@ -469,6 +492,7 @@ struct ItemContentDetails: View {
                             Text(viewModel.content?.itemOverview ?? String())
                                 .font(.callout)
                                 .fontDesign(.rounded)
+                                .foregroundStyle(Color.primary)
                                 .lineLimit(10)
                                 .onTapGesture {
                                     showOverview.toggle()
@@ -500,6 +524,7 @@ struct ItemContentDetails: View {
                                 .padding(.top, 2)
                                 .font(.caption)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                                 .opacity(isWatchlistInFocus ? 1 : 0)
                         }
                         .focused($isWatchlistInFocus)
@@ -511,6 +536,7 @@ struct ItemContentDetails: View {
                                 .padding(.top, 2)
                                 .font(.caption)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.5)
 #if os(tvOS)
                                 .opacity(isWatchInFocus ? 1 : 0)
 #endif
@@ -524,6 +550,7 @@ struct ItemContentDetails: View {
                                 .padding(.top, 2)
                                 .font(.caption)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.5)
 #if os(tvOS)
                                 .opacity(isFavoriteInFocus ? 1 : 0)
 #endif
@@ -804,7 +831,7 @@ extension ItemContentDetails {
     private func directorCreditLabel(_ names: String) -> some View {
         HStack(spacing: 2) {
             Text("Directed by \(names)")
-                .lineLimit(2)
+                .rowLineLimit(2)
             Image(systemName: "chevron.forward")
                 .font(.caption2.weight(.semibold))
                 .accessibilityHidden(true)
@@ -921,6 +948,7 @@ extension ItemContentDetails {
                     .padding(.top, 2)
                     .font(.caption)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
 #endif
             }
             .padding(.vertical, 4)
@@ -979,7 +1007,7 @@ extension ItemContentDetails {
                 animatePopup(for: viewModel.isFavorite ? .markedFavorite : .removedFavorite)
                 withAnimation { showPopup = true }
             }
-            if viewModel.isFavorite, type == .tvShow {
+            if viewModel.isFavorite, type == .tvShow, !reduceMotion {
                 animateFavorite.toggle()
             }
         } label: {
@@ -1009,6 +1037,7 @@ extension ItemContentDetails {
                     .padding(.top, 2)
                     .font(.caption)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
 #endif
             }
             .padding(.vertical, 4)
@@ -1048,6 +1077,7 @@ extension ItemContentDetails {
                     .padding(.top, 2)
                     .font(.caption)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
             .padding(.vertical, 4)
             .frame(minWidth: DrawingConstants.buttonWidth, maxWidth: .infinity, minHeight: DrawingConstants.buttonHeight)
@@ -1232,7 +1262,7 @@ extension ItemContentDetails {
             }
             openInMenu
 #else
-            if horizontalSizeClass == .compact {
+            if !showsExpandedToolbar {
                 if viewModel.isInWatchlist {
                     if type == .movie {
                         favoriteButtonToolbar
@@ -1247,6 +1277,7 @@ extension ItemContentDetails {
                     hideFromUpNextToolbar
 #if os(iOS)
                     TrackOnLockScreenButton(contentID: "\(id)@\(type.toInt)")
+                    AddToRemindersButton(contentID: "\(id)@\(type.toInt)")
 #endif
                 }
             } else if viewModel.isInWatchlist {
@@ -1333,7 +1364,7 @@ extension ItemContentDetails {
                 infoTitleWithChevron(title)
                 Text(value)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(2)
+                    .rowLineLimit(2)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -1341,6 +1372,10 @@ extension ItemContentDetails {
             Spacer()
         }
         .padding([.horizontal, .top], 2)
+#if os(tvOS)
+        // Inside a button the text would otherwise take the accent color.
+        .foregroundStyle(Color.primary, Color.secondary)
+#endif
     }
 
     @ViewBuilder
@@ -1366,6 +1401,9 @@ extension ItemContentDetails {
         infoDisclosureRow(title: title, value: value)
             .contentShape(Rectangle())
             .onTapGesture(perform: action)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, action)
     }
     
     @ViewBuilder
@@ -1458,6 +1496,8 @@ private struct DrawingConstants {
     static let shadowRadius: CGFloat = 12
 #if os(iOS)
     static let contentHorizontalInset: CGFloat = 20
+    static let expandedToolbarMinWidth: CGFloat = 1100
+    static let sideInfoPanelMinWidth: CGFloat = 940
     static let posterWidth: CGFloat = 200
     static let posterHeight: CGFloat = 300
     static let coverWidth: CGFloat = 360
