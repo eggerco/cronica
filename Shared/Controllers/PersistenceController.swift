@@ -121,12 +121,10 @@ struct PersistenceController {
         }
 
         // CloudKit schema is managed in CloudKit Console (not in-app). After Core Data
-        // model changes, add matching fields on CD_* record types in Development, then
-        // Deploy Schema Changes → Production. Attribute names must match what
-        // NSPersistentCloudKitContainer expects (typically CD_ prefixes).
-        // Model v5 (Date Added + manual list order) still needs Production deploy of:
-        //   CD_WatchlistItem: CD_dateAdded (Date/Time), CD_manualOrder (Int64)
-        //   CD_CustomList:    CD_itemOrder (String)
+        // model changes, add matching CD_* fields on the record types in Development, then
+        // Deploy Schema Changes → Production before releasing. One missing field makes CloudKit
+        // reject every upload: CD_numberOfEpisodes did from August 2026 to January 2027.
+        // testEveryModelFieldIsDeployedToCloudKit lists what is deployed.
         // Container: iCloud.dev.alexandremadeira.Story
         container.loadPersistentStores { _, error in
             if let error = error as NSError? {

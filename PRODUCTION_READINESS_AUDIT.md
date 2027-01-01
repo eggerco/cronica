@@ -10,9 +10,10 @@ and the tvOS details page can be closed with Back.
 
 - [ ] Ship a build that contains the watch's TMDB key (`CronicaWatch-Info.plist`). Without it,
       Trending, search and details on the watch cannot load.
-- [ ] Confirm in CloudKit Console that the model v5 fields are deployed to Production:
-      `CD_dateAdded` and `CD_manualOrder` on `CD_WatchlistItem`, `CD_itemOrder` on `CD_CustomList`.
-      If they are missing, iCloud rejects uploads from every device on 2.8.2 or later.
+- [x] Deploy every field the app sends to CloudKit Production. `CD_numberOfEpisodes` was missing, so
+      iCloud rejected uploads from every device from late August 2026 until it was deployed on
+      2027-01-01. `testEveryModelFieldIsDeployedToCloudKit` now guards this.
+- [ ] Check in CloudKit Console that the error rate is falling back towards 1%, and that Macs upload too.
 - [ ] Ship a Mac build with `com.apple.developer.aps-environment`. Mac builds 2.8.1 to 2.8.3 lack
       it, so iCloud can't notify them about changes made on other devices.
 - [ ] Merge `fix/ipad-trailer-player` (trailers playing only audio on iPad). It merges cleanly.
@@ -22,7 +23,7 @@ and the tvOS details page can be closed with Back.
 ## Checked
 
 - Builds: iOS/iPadOS, macOS, tvOS, watchOS and visionOS (Debug).
-- Tests: 88 app tests and 46 CronicaCore tests pass.
+- Tests: 89 app tests and 46 CronicaCore tests pass.
 - Translations: 907 of 907 strings in all 46 languages, with matching placeholders.
 - Simulators: iPhone at the largest text size, iPad Air, iPad mini, Apple TV and Apple Watch.
 

@@ -1223,6 +1223,80 @@ final class CronicaTests: XCTestCase {
         XCTAssertNotNil(entitlements["com.apple.developer.aps-environment"])
     }
 
+    /// The fields deployed to CloudKit Production, read from CloudKit Console on 2027-01-01.
+    ///
+    /// CloudKit rejects a whole upload when a record has a field Production doesn't know, which stops
+    /// sync for everyone. Before adding a line here, add the field in Development and choose Deploy
+    /// Schema Changes. Text and binary attributes also need a `_ckAsset` field of type Asset.
+    private static let deployedCloudKitFields: [String: [String: Set<String>]] = [
+        "CustomList": [
+            "String": ["id", "itemOrder", "notes", "title"],
+            "Asset": ["itemOrder_ckAsset", "notes_ckAsset", "title_ckAsset"],
+            "Int(64)": ["idOnTMDb", "isPin", "isSyncEnabledTMDB"],
+            "Date/Time": ["creationDate", "updatedDate"]
+        ],
+        "WatchlistItem": [
+            "String": [
+                "backdropPath", "contentID", "formattedDate", "genre", "image", "imdbID", "largeCardImage",
+                "largePosterImage", "mediumPosterImage", "originalTitle", "posterPath", "title", "userNotes",
+                "watchedEpisodes"
+            ],
+            "Asset": [
+                "backdropPath_ckAsset", "contentID_ckAsset", "formattedDate_ckAsset", "genre_ckAsset",
+                "image_ckAsset", "imdbID_ckAsset", "largeCardImage_ckAsset", "largePosterImage_ckAsset",
+                "mediumPosterImage_ckAsset", "originalTitle_ckAsset", "posterPath_ckAsset", "title_ckAsset",
+                "userNotes_ckAsset", "watchedEpisodes_ckAsset"
+            ],
+            "Int(64)": [
+                "contentType", "displayOnUpNext", "favorite", "hideFromUpNext", "hideFromWatchlist", "id",
+                "isArchive", "isPin", "isWatching", "lastEpisodeNumber", "lastSelectedSeason",
+                "lastWatchedEpisode", "manualOrder", "nextEpisodeNumber", "nextEpisodeNumberUpNext",
+                "nextSeasonNumber", "notify", "numberOfEpisodes", "runtimeMinutes", "schedule",
+                "seasonNumberUpNext", "shouldNotify", "tmdbID", "upcomingSeason", "userRating", "watched"
+            ],
+            "Date/Time": [
+                "date", "dateAdded", "firstAirDate", "lastValuesUpdated", "movieReleaseDate", "watchedDate"
+            ]
+        ]
+    ]
+
+    func testEveryModelFieldIsDeployedToCloudKit() throws {
+        let entities = persistence.container.managedObjectModel.entities
+        XCTAssertFalse(entities.isEmpty)
+        for entity in entities {
+            let name = try XCTUnwrap(entity.name)
+            let deployed = try XCTUnwrap(Self.deployedCloudKitFields[name], "CD_\(name) is not deployed to CloudKit")
+
+            var needed: [(field: String, type: String)] = []
+            for (attribute, description) in entity.attributesByName {
+                switch description.attributeType {
+                case .stringAttributeType, .URIAttributeType:
+                    needed += [(attribute, "String"), ("\(attribute)_ckAsset", "Asset")]
+                case .UUIDAttributeType:
+                    needed.append((attribute, "String"))
+                case .integer16AttributeType, .integer32AttributeType, .integer64AttributeType, .booleanAttributeType:
+                    needed.append((attribute, "Int(64)"))
+                case .dateAttributeType:
+                    needed.append((attribute, "Date/Time"))
+                case .doubleAttributeType, .floatAttributeType:
+                    needed.append((attribute, "Double"))
+                case .binaryDataAttributeType, .transformableAttributeType:
+                    needed += [(attribute, "Bytes"), ("\(attribute)_ckAsset", "Asset")]
+                default:
+                    XCTFail("Add the CloudKit type of \(name).\(attribute) to this test")
+                }
+            }
+            // A to-one relationship is stored as the other record's name. Many-to-many uses CDMR.
+            for (relationship, description) in entity.relationshipsByName where !description.isToMany {
+                needed.append((relationship, "String"))
+            }
+
+            for (field, type) in needed where deployed[type]?.contains(field) != true {
+                XCTFail("Deploy CD_\(field) (\(type)) on CD_\(name) to CloudKit Production, then list it above")
+            }
+        }
+    }
+
     func testRejectedRecordInPartialFailureIsASyncIssue() {
         let rejected = NSError(domain: CKError.errorDomain, code: CKError.Code.invalidArguments.rawValue, userInfo: [
             NSLocalizedDescriptionKey: "Cannot create or modify field 'CD_dateAdded' in record 'CD_WatchlistItem'"
