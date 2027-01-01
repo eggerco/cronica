@@ -5,6 +5,7 @@
 //  Created by Alexandre Madeira on 28/10/23.
 //
 
+import CloudKit
 import XCTest
 import CoreData
 @testable import Cronica
@@ -1210,6 +1211,45 @@ final class CronicaTests: XCTestCase {
 
     /// A translation that reorders arguments without numbering them reads an integer as an object
     /// pointer and crashes as soon as the text is shown.
+    /// macOS has its own push key. Without it the Mac app never hears about iCloud changes, and
+    /// without the other one App Store review rejects the tvOS app.
+    func testEntitlementsKeepThePushKeyOfEveryPlatform() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Shared/Configuration/Cronica.entitlements")
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let entitlements = try XCTUnwrap(plist as? [String: Any])
+        XCTAssertNotNil(entitlements["aps-environment"])
+        XCTAssertNotNil(entitlements["com.apple.developer.aps-environment"])
+    }
+
+    func testRejectedRecordInPartialFailureIsASyncIssue() {
+        let rejected = NSError(domain: CKError.errorDomain, code: CKError.Code.invalidArguments.rawValue, userInfo: [
+            NSLocalizedDescriptionKey: "Cannot create or modify field 'CD_dateAdded' in record 'CD_WatchlistItem'"
+        ])
+        let skipped = NSError(domain: CKError.errorDomain, code: CKError.Code.batchRequestFailed.rawValue)
+        let partial = NSError(domain: CKError.errorDomain, code: CKError.Code.partialFailure.rawValue, userInfo: [
+            CKPartialErrorsByItemIDKey: ["first": skipped, "second": rejected, "third": skipped]
+        ])
+        let wrapped = NSError(domain: NSCocoaErrorDomain, code: 134_060, userInfo: [NSUnderlyingErrorKey: partial])
+
+        XCTAssertEqual(CloudKitSyncIssue(partial), .rejected(.invalidArguments))
+        XCTAssertEqual(CloudKitSyncIssue(wrapped), .rejected(.invalidArguments))
+        XCTAssertEqual(CloudKitSyncIssue.schemaNames(in: rejected), ["CD_WatchlistItem", "CD_dateAdded"])
+    }
+
+    func testOnlyLastingSyncFailuresAreIssues() {
+        func issue(_ code: CKError.Code) -> CloudKitSyncIssue? {
+            CloudKitSyncIssue(NSError(domain: CKError.errorDomain, code: code.rawValue))
+        }
+        XCTAssertNil(issue(.networkUnavailable))
+        XCTAssertNil(issue(.requestRateLimited))
+        XCTAssertNil(issue(.notAuthenticated))
+        XCTAssertNil(CloudKitSyncIssue(NSError(domain: NSCocoaErrorDomain, code: 134_400)))
+        XCTAssertEqual(issue(.quotaExceeded), .storageFull)
+        XCTAssertEqual(issue(.partialFailure), .rejected(.partialFailure))
+    }
+
     func testTranslationsReadPlaceholdersWithTheSameTypes() throws {
         let placeholder = /%(?:(\d+)\$)?(?:\.\d+)?(lld|ld|d|@|lf|f)/
         func types(in text: String) -> [Int: String] {
