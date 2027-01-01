@@ -22,6 +22,12 @@ struct HorizontalUpNextListView: View {
         animation: .default
     ) private var items: FetchedResults<WatchlistItem>
     @Environment(\.scenePhase) private var scene
+    /// Changes when the next episode of any show changes, so progress made in a sheet on top of
+    /// this view is picked up without waiting for it to appear again.
+    private var nextEpisodesKey: String {
+        items.map { "\($0.itemId):\($0.seasonNumberUpNext):\($0.nextEpisodeNumberUpNext)" }.joined(separator: ",")
+    }
+
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading) {
@@ -89,11 +95,11 @@ struct HorizontalUpNextListView: View {
                                                 VStack(alignment: .leading) {
                                                     Text(item.showTitle)
                                                         .font(.caption)
-                                                        .lineLimit(1)
+                                                        .railLineLimit(1)
                                                     Text(String(format: String(localized: "S%d, E%d"), item.episode.itemSeasonNumber, item.episode.itemEpisodeNumber))
                                                         .font(.caption)
                                                         .foregroundColor(.secondary)
-                                                        .lineLimit(1)
+                                                        .railLineLimit(1)
                                                     Spacer()
                                                 }
                                                 Spacer()
@@ -145,7 +151,7 @@ struct HorizontalUpNextListView: View {
                     self.selectedEpisode = nil
                 }
             }
-            .task {
+            .task(id: nextEpisodesKey) {
                 await viewModel.load(items)
                 await viewModel.checkForNewEpisodes(items)
             }
@@ -293,6 +299,7 @@ private struct UpNextCard: View {
                                             .lineLimit(1)
                                     }
                                     .padding(.bottom, 8)
+                                    .artworkTextSize()
                                     Spacer()
                                 }
                                 .padding(.bottom, 8)

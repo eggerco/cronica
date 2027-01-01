@@ -54,7 +54,7 @@ struct NewListItemSelectorRow: View {
                 .padding(.trailing, 4)
                 VStack(alignment: .leading) {
                     Text(item.itemTitle)
-                        .lineLimit(1)
+                        .rowLineLimit(1)
                         .foregroundColor(isSelected ? .secondary : nil)
                     Text(item.itemMedia.title)
                         .font(.caption)

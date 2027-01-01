@@ -15,12 +15,7 @@ public class DatesManager {
 		decoder.dateDecodingStrategy = .formatted(dateFormatter)
 		return decoder 
 	}()
-	public static let dateFormatter: DateFormatter = {
-		let formatter = DateFormatter()
-        formatter.timeZone = .current
-		formatter.dateFormat = "y,MM,dd"
-		return formatter
-	}()
+	public static let dateFormatter = DateFormatter.fixedFormat("y,MM,dd")
 	public static let dateString: DateFormatter = {
 		let formatter = DateFormatter()
         formatter.timeZone = .current

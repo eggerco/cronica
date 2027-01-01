@@ -54,7 +54,7 @@ struct EditCustomListItemSelector: View {
                                     }
                                     VStack(alignment: .leading) {
                                         Text(item.itemTitle)
-                                            .lineLimit(1)
+                                            .rowLineLimit(1)
                                             .foregroundColor(itemsToRemove.contains(item) ? .secondary : nil)
                                         Text(item.itemMedia.title)
                                             .font(.caption)
@@ -98,13 +98,15 @@ struct EditCustomListItemSelector: View {
                                 }
                                 VStack(alignment: .leading) {
                                     Text(item.itemTitle)
-                                        .lineLimit(1)
+                                        .rowLineLimit(1)
                                         .foregroundColor(itemsToRemove.contains(item) ? .secondary : nil)
                                     Text(item.itemMedia.title)
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
                             }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(itemsToRemove.contains(item) ? [.isButton, .isSelected] : .isButton)
                             .onTapGesture {
                                 if itemsToRemove.contains(item) {
                                     itemsToRemove.remove(item)

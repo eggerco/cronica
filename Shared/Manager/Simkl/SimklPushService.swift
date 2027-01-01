@@ -122,52 +122,59 @@ final class SimklPushService {
         isFlushing = true
         defer { isFlushing = false }
 
-        let queue = loadQueue()
-        guard !queue.isEmpty else { return }
+        // Each pass re-reads the stored queue, and a sent batch is removed from the stored queue
+        // rather than from a copy: operations enqueued while a request is in flight skip their own
+        // flush (`isFlushing`), so writing a stale copy back would silently drop them.
+        while true {
+            let queue = loadQueue()
+            guard !queue.isEmpty else { return }
 
-        var batchAdd: [Operation] = []
-        var batchHistory: [Operation] = []
-        var batchRemove: [Operation] = []
-        var batchRatings: [Operation] = []
-        var batchRemoveRatings: [Operation] = []
-        var batchScrobble: [Operation] = []
+            var batchAdd: [Operation] = []
+            var batchHistory: [Operation] = []
+            var batchRemove: [Operation] = []
+            var batchRatings: [Operation] = []
+            var batchRemoveRatings: [Operation] = []
+            var batchScrobble: [Operation] = []
 
-        for op in queue {
-            switch op {
-            case .addToList: batchAdd.append(op)
-            case .history: batchHistory.append(op)
-            case .removeHistory: batchRemove.append(op)
-            case .rating: batchRatings.append(op)
-            case .removeRating: batchRemoveRatings.append(op)
-            case .scrobbleStop: batchScrobble.append(op)
+            for op in queue {
+                switch op {
+                case .addToList: batchAdd.append(op)
+                case .history: batchHistory.append(op)
+                case .removeHistory: batchRemove.append(op)
+                case .rating: batchRatings.append(op)
+                case .removeRating: batchRemoveRatings.append(op)
+                case .scrobbleStop: batchScrobble.append(op)
+                }
+            }
+
+            do {
+                let stages: [([Operation], ([Operation]) async throws -> Void)] = [
+                    (batchAdd, sendAdds),
+                    (batchHistory, sendHistory),
+                    (batchRemove, sendRemoves),
+                    (batchRatings, sendRatings),
+                    (batchRemoveRatings, sendRemoveRatings),
+                    (batchScrobble, sendScrobbles)
+                ]
+                for (batch, send) in stages where !batch.isEmpty {
+                    try await send(batch)
+                    removeFromQueue(batch)
+                }
+            } catch {
+                if case SimklError.notAuthenticated = error {
+                    clearQueue()
+                }
+                // Confirmed batches are already off the stored queue; the rest stays for the next flush.
+                AppLogger.network.error("SIMKL push flush failed: \(error.localizedDescription, privacy: .public)")
+                return
             }
         }
+    }
 
-        var remaining = queue
-        do {
-            let stages: [([Operation], ([Operation]) async throws -> Void)] = [
-                (batchAdd, sendAdds),
-                (batchHistory, sendHistory),
-                (batchRemove, sendRemoves),
-                (batchRatings, sendRatings),
-                (batchRemoveRatings, sendRemoveRatings),
-                (batchScrobble, sendScrobbles)
-            ]
-            for (batch, send) in stages where !batch.isEmpty {
-                try await send(batch)
-                remaining.removeAll { batch.contains($0) }
-                saveQueue(remaining)
-            }
-            saveQueue([])
-        } catch {
-            if case SimklError.notAuthenticated = error {
-                clearQueue()
-            } else {
-                // Persist whatever has not been confirmed yet (avoids re-sending succeeded stages).
-                saveQueue(remaining)
-            }
-            AppLogger.network.error("SIMKL push flush failed: \(error.localizedDescription, privacy: .public)")
-        }
+    private func removeFromQueue(_ sent: [Operation]) {
+        var queue = loadQueue()
+        queue.removeAll { sent.contains($0) }
+        saveQueue(queue)
     }
 
     // MARK: - Private

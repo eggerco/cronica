@@ -59,10 +59,14 @@ struct TMDBReviewsSection: View {
                 Text(title)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .fontDesign(.rounded)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

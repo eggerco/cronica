@@ -5,6 +5,7 @@
 //  Created by Alexandre Madeira on 28/10/23.
 //
 
+import CloudKit
 import XCTest
 import CoreData
 @testable import Cronica
@@ -544,9 +545,20 @@ final class CronicaTests: XCTestCase {
         XCTAssertEqual(saved.userRating, 5)
     }
 
-    func testSimklEpisodeTokensUseExistingFormat() {
+    @MainActor
+    func testSimklEpisodesAreStoredByTMDBEpisodeID() {
+        let item = WatchlistItem(context: managedContext)
+        item.title = "Imported Show"
+        item.id = 1399
+        item.contentID = "1399@1"
+        item.contentType = MediaType.tvShow.toInt
+        // Left by an earlier import that stored episode numbers: "-1@1" is episode 1 of season 1.
+        item.watchedEpisodes = "-1@1-63056@1"
+        persistence.save()
+
         let entry = SimklLibraryEntry(
             status: .watching,
+            show: SimklMediaObject(title: "Imported Show", ids: SimklIDs(tmdb: .int(1399))),
             seasons: [
                 SimklSeason(
                     number: 1,
@@ -555,14 +567,47 @@ final class CronicaTests: XCTestCase {
                         SimklEpisode(number: 2, watchedAt: "2024-01-02"),
                         SimklEpisode(number: 3, watchedAt: nil)
                     ]
-                )
+                ),
+                // Season 2 could not be resolved: its episodes must be skipped, not stored by number.
+                SimklSeason(number: 2, episodes: [SimklEpisode(number: 1, watchedAt: "2024-02-01")])
             ]
         )
-        XCTAssertEqual(
-            SimklImportMapper.watchedEpisodeTokens(from: entry),
-            ["-1@1", "-2@1"]
+        let episodeIDs: SimklImportMapper.EpisodeIDs = [1: [1: 63056, 2: 63057, 3: 63058]]
+        SimklImportMapper.applyStatus(entry, to: "1399@1", media: .tvShow, episodeIDs: episodeIDs, persistence: persistence)
+
+        let saved = requireItem(for: "1399@1")
+        XCTAssertEqual(saved.watchedEpisodes, "-63056@1-63057@1")
+        XCTAssertEqual(saved.watchedEpisodeCount, 2)
+        XCTAssertTrue(persistence.isEpisodeSaved(show: 1399, season: 1, episode: 63057))
+        XCTAssertFalse(persistence.isEpisodeSaved(show: 1399, season: 1, episode: 63058))
+        XCTAssertEqual(saved.seasonNumberUpNext, 1)
+        XCTAssertEqual(saved.nextEpisodeNumberUpNext, 3)
+        XCTAssertTrue(saved.displayOnUpNext)
+        XCTAssertEqual(SimklImportMapper.episodeToken(episodeID: 63059, season: 2), "-63059@2")
+    }
+
+    @MainActor
+    func testSimklImportDoesNotMoveUpNextBackwards() {
+        let item = WatchlistItem(context: managedContext)
+        item.title = "Ahead Locally"
+        item.id = 1400
+        item.contentID = "1400@1"
+        item.contentType = MediaType.tvShow.toInt
+        item.seasonNumberUpNext = 2
+        item.nextEpisodeNumberUpNext = 4
+        persistence.save()
+
+        let entry = SimklLibraryEntry(
+            status: .watching,
+            show: SimklMediaObject(title: "Ahead Locally", ids: SimklIDs(tmdb: .int(1400))),
+            seasons: [SimklSeason(number: 1, episodes: [SimklEpisode(number: 1, watchedAt: "2024-01-01")])]
         )
-        XCTAssertEqual(SimklImportMapper.episodeToken(episode: 4, season: 2), "-4@2")
+        SimklImportMapper.applyStatus(entry, to: "1400@1", media: .tvShow, episodeIDs: [1: [1: 700, 2: 701]], persistence: persistence)
+
+        let saved = requireItem(for: "1400@1")
+        XCTAssertEqual(saved.watchedEpisodes, "-700@1")
+        XCTAssertEqual(saved.seasonNumberUpNext, 2)
+        XCTAssertEqual(saved.nextEpisodeNumberUpNext, 4)
     }
 
     @MainActor
@@ -796,6 +841,14 @@ final class CronicaTests: XCTestCase {
         XCTAssertEqual(TMDBAccountListCache.loadFingerprint(), fp1)
         TMDBAccountListCache.clear()
         XCTAssertNil(TMDBAccountListCache.loadFingerprint())
+    }
+
+    func testTMDBPushDropsOnlyResponsesThatCannotSucceedOnRetry() {
+        XCTAssertTrue(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (404).")))
+        XCTAssertTrue(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (422).")))
+        XCTAssertFalse(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (429).")))
+        XCTAssertFalse(TMDBPushService.isPermanentFailure(LibraryImportError.message("TMDB request failed (500).")))
+        XCTAssertFalse(TMDBPushService.isPermanentFailure(URLError(.notConnectedToInternet)))
     }
 
     func testTMDBPushOperationRoundTrip() throws {
@@ -1090,6 +1143,16 @@ final class CronicaTests: XCTestCase {
         XCTAssertEqual(decoded.results.averageRatingLabel, "9.0/10")
     }
 
+    func testMarkingSeasonDoesNotStoreWatchedEpisodesTwice() {
+        let item = requireItem(for: ItemContent.examples[0].itemContentID)
+        item.contentType = MediaType.tvShow.toInt
+        item.watchedEpisodes = "-10@1"
+        let season = (10...12).map { Episode(id: $0, episodeNumber: $0 - 9, seasonNumber: 1) }
+
+        persistence.updateEpisodeList(to: item, show: item.itemId, episodes: season)
+        XCTAssertEqual(item.watchedEpisodes, "-10@1-11@1-12@1")
+    }
+
     func testRemoveWatchedEpisodesClearsProgress() {
         let item = requireItem(for: ItemContent.examples[0].itemContentID)
         item.contentType = MediaType.tvShow.toInt
@@ -1143,6 +1206,145 @@ final class CronicaTests: XCTestCase {
             XCTAssertEqual(error, .invalidRequest)
         } catch {
             XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    /// A translation that reorders arguments without numbering them reads an integer as an object
+    /// pointer and crashes as soon as the text is shown.
+    /// macOS has its own push key. Without it the Mac app never hears about iCloud changes, and
+    /// without the other one App Store review rejects the tvOS app.
+    func testEntitlementsKeepThePushKeyOfEveryPlatform() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Shared/Configuration/Cronica.entitlements")
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let entitlements = try XCTUnwrap(plist as? [String: Any])
+        XCTAssertNotNil(entitlements["aps-environment"])
+        XCTAssertNotNil(entitlements["com.apple.developer.aps-environment"])
+    }
+
+    /// The fields deployed to CloudKit Production, read from CloudKit Console on 2027-01-01.
+    ///
+    /// CloudKit rejects a whole upload when a record has a field Production doesn't know, which stops
+    /// sync for everyone. Before adding a line here, add the field in Development and choose Deploy
+    /// Schema Changes. Text and binary attributes also need a `_ckAsset` field of type Asset.
+    private static let deployedCloudKitFields: [String: [String: Set<String>]] = [
+        "CustomList": [
+            "String": ["id", "itemOrder", "notes", "title"],
+            "Asset": ["itemOrder_ckAsset", "notes_ckAsset", "title_ckAsset"],
+            "Int(64)": ["idOnTMDb", "isPin", "isSyncEnabledTMDB"],
+            "Date/Time": ["creationDate", "updatedDate"]
+        ],
+        "WatchlistItem": [
+            "String": [
+                "backdropPath", "contentID", "formattedDate", "genre", "image", "imdbID", "largeCardImage",
+                "largePosterImage", "mediumPosterImage", "originalTitle", "posterPath", "title", "userNotes",
+                "watchedEpisodes"
+            ],
+            "Asset": [
+                "backdropPath_ckAsset", "contentID_ckAsset", "formattedDate_ckAsset", "genre_ckAsset",
+                "image_ckAsset", "imdbID_ckAsset", "largeCardImage_ckAsset", "largePosterImage_ckAsset",
+                "mediumPosterImage_ckAsset", "originalTitle_ckAsset", "posterPath_ckAsset", "title_ckAsset",
+                "userNotes_ckAsset", "watchedEpisodes_ckAsset"
+            ],
+            "Int(64)": [
+                "contentType", "displayOnUpNext", "favorite", "hideFromUpNext", "hideFromWatchlist", "id",
+                "isArchive", "isPin", "isWatching", "lastEpisodeNumber", "lastSelectedSeason",
+                "lastWatchedEpisode", "manualOrder", "nextEpisodeNumber", "nextEpisodeNumberUpNext",
+                "nextSeasonNumber", "notify", "numberOfEpisodes", "runtimeMinutes", "schedule",
+                "seasonNumberUpNext", "shouldNotify", "tmdbID", "upcomingSeason", "userRating", "watched"
+            ],
+            "Date/Time": [
+                "date", "dateAdded", "firstAirDate", "lastValuesUpdated", "movieReleaseDate", "watchedDate"
+            ]
+        ]
+    ]
+
+    func testEveryModelFieldIsDeployedToCloudKit() throws {
+        let entities = persistence.container.managedObjectModel.entities
+        XCTAssertFalse(entities.isEmpty)
+        for entity in entities {
+            let name = try XCTUnwrap(entity.name)
+            let deployed = try XCTUnwrap(Self.deployedCloudKitFields[name], "CD_\(name) is not deployed to CloudKit")
+
+            var needed: [(field: String, type: String)] = []
+            for (attribute, description) in entity.attributesByName {
+                switch description.attributeType {
+                case .stringAttributeType, .URIAttributeType:
+                    needed += [(attribute, "String"), ("\(attribute)_ckAsset", "Asset")]
+                case .UUIDAttributeType:
+                    needed.append((attribute, "String"))
+                case .integer16AttributeType, .integer32AttributeType, .integer64AttributeType, .booleanAttributeType:
+                    needed.append((attribute, "Int(64)"))
+                case .dateAttributeType:
+                    needed.append((attribute, "Date/Time"))
+                case .doubleAttributeType, .floatAttributeType:
+                    needed.append((attribute, "Double"))
+                case .binaryDataAttributeType, .transformableAttributeType:
+                    needed += [(attribute, "Bytes"), ("\(attribute)_ckAsset", "Asset")]
+                default:
+                    XCTFail("Add the CloudKit type of \(name).\(attribute) to this test")
+                }
+            }
+            // A to-one relationship is stored as the other record's name. Many-to-many uses CDMR.
+            for (relationship, description) in entity.relationshipsByName where !description.isToMany {
+                needed.append((relationship, "String"))
+            }
+
+            for (field, type) in needed where deployed[type]?.contains(field) != true {
+                XCTFail("Deploy CD_\(field) (\(type)) on CD_\(name) to CloudKit Production, then list it above")
+            }
+        }
+    }
+
+    func testRejectedRecordInPartialFailureIsASyncIssue() {
+        let rejected = NSError(domain: CKError.errorDomain, code: CKError.Code.invalidArguments.rawValue, userInfo: [
+            NSLocalizedDescriptionKey: "Cannot create or modify field 'CD_dateAdded' in record 'CD_WatchlistItem'"
+        ])
+        let skipped = NSError(domain: CKError.errorDomain, code: CKError.Code.batchRequestFailed.rawValue)
+        let partial = NSError(domain: CKError.errorDomain, code: CKError.Code.partialFailure.rawValue, userInfo: [
+            CKPartialErrorsByItemIDKey: ["first": skipped, "second": rejected, "third": skipped]
+        ])
+        let wrapped = NSError(domain: NSCocoaErrorDomain, code: 134_060, userInfo: [NSUnderlyingErrorKey: partial])
+
+        XCTAssertEqual(CloudKitSyncIssue(partial), .rejected(.invalidArguments))
+        XCTAssertEqual(CloudKitSyncIssue(wrapped), .rejected(.invalidArguments))
+        XCTAssertEqual(CloudKitSyncIssue.schemaNames(in: rejected), ["CD_WatchlistItem", "CD_dateAdded"])
+    }
+
+    func testOnlyLastingSyncFailuresAreIssues() {
+        func issue(_ code: CKError.Code) -> CloudKitSyncIssue? {
+            CloudKitSyncIssue(NSError(domain: CKError.errorDomain, code: code.rawValue))
+        }
+        XCTAssertNil(issue(.networkUnavailable))
+        XCTAssertNil(issue(.requestRateLimited))
+        XCTAssertNil(issue(.notAuthenticated))
+        XCTAssertNil(CloudKitSyncIssue(NSError(domain: NSCocoaErrorDomain, code: 134_400)))
+        XCTAssertEqual(issue(.quotaExceeded), .storageFull)
+        XCTAssertEqual(issue(.partialFailure), .rejected(.partialFailure))
+    }
+
+    func testTranslationsReadPlaceholdersWithTheSameTypes() throws {
+        let placeholder = /%(?:(\d+)\$)?(?:\.\d+)?(lld|ld|d|@|lf|f)/
+        func types(in text: String) -> [Int: String] {
+            var found = [Int: String]()
+            for (index, match) in text.replacingOccurrences(of: "%%", with: "").matches(of: placeholder).enumerated() {
+                let position = match.1.flatMap { Int($0) } ?? index + 1
+                found[position] = String(match.2.suffix(1))
+            }
+            return found
+        }
+
+        let locales = Bundle.main.localizations.filter { $0 != "Base" }
+        XCTAssertGreaterThan(locales.count, 40)
+        for locale in locales {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: "Localizable", withExtension: "strings",
+                                                    subdirectory: nil, localization: locale), locale)
+            let table = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: Any], locale)
+            for (key, value) in table {
+                guard let value = value as? String, !types(in: key).isEmpty else { continue }
+                XCTAssertEqual(types(in: value), types(in: key), "\(locale): \(key)")
+            }
         }
     }
 

@@ -137,13 +137,13 @@ struct VerticalUpNextListView: View {
                                         Text(item.showTitle)
                                             .font(.caption)
                                             .fontWeight(.medium)
-                                            .lineLimit(2)
+                                            .rowLineLimit(2)
                                         Text(String(format: String(localized: "S%d, E%d"), item.episode.itemSeasonNumber, item.episode.itemEpisodeNumber))
                                             .font(.caption)
                                             .textCase(.uppercase)
                                             .fontWeight(.medium)
                                             .foregroundColor(.secondary)
-                                            .lineLimit(1)
+                                            .rowLineLimit(1)
                                     }
                                     Spacer()
                                 }
@@ -162,12 +162,12 @@ struct VerticalUpNextListView: View {
                                     VStack(alignment: .leading) {
                                         Text(item.showTitle)
                                             .font(.caption)
-                                            .lineLimit(2)
+                                            .rowLineLimit(2)
                                         Text(String(format: String(localized: "S%d, E%d"), item.episode.itemSeasonNumber, item.episode.itemEpisodeNumber))
                                             .font(.caption)
                                             .textCase(.uppercase)
                                             .foregroundColor(.secondary)
-                                            .lineLimit(1)
+                                            .rowLineLimit(1)
                                     }
                                     Spacer()
                                 }

@@ -42,6 +42,7 @@ struct EpisodeDetailsView: View {
 #if os(tvOS)
     private var details: some View {
         EpisodeDetailsTVView(episode: episode, season: season, show: show, isWatched: $isWatched)
+            .task { load() }
     }
 #endif
     

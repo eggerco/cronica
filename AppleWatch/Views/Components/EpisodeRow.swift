@@ -52,11 +52,12 @@ struct EpisodeRow: View {
                            height: DrawingConstants.imageHeight)
                 }
             }
-            .padding(.trailing)
+            .padding(.trailing, 4)
             VStack(alignment: .leading) {
                 Text(episode.itemTitle)
                     .lineLimit(DrawingConstants.lineLimit)
-                    .font(.callout)
+                    .font(.caption)
+                    .minimumScaleFactor(0.8)
                 Text("E\(episode.itemEpisodeNumberDisplay)")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -64,7 +65,6 @@ struct EpisodeRow: View {
             }
             Spacer()
         }
-        .padding(.horizontal)
         .accessibilityElement(children: .combine)
         .task {
             isWatched = persistence.isEpisodeSaved(show: show, season: season, episode: episode.id)
@@ -74,7 +74,7 @@ struct EpisodeRow: View {
 
 private struct DrawingConstants {
     static let imageRadius: CGFloat = 12
-    static let imageWidth: CGFloat = 70
-    static let imageHeight: CGFloat = 45
-    static let lineLimit: Int = 1
+    static let imageWidth: CGFloat = 62
+    static let imageHeight: CGFloat = 40
+    static let lineLimit: Int = 2
 }

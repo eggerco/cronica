@@ -100,10 +100,10 @@ private struct PersonItemRow: View {
                 .padding(.trailing)
                 VStack(alignment: .leading) {
                     Text(person.name)
-                        .lineLimit(1)
+                        .rowLineLimit(1)
                     if let role = person.personRole {
                         Text(role)
-                            .lineLimit(1)
+                            .rowLineLimit(1)
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }

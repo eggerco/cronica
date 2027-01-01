@@ -15,19 +15,11 @@ public extension String {
         return formatter
     }()
     func convertStringToDate() -> Date? {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .full
-        formatter.timeStyle = .short
-        formatter.timeZone = .current
-        formatter.dateFormat = "MM-dd-yyyy HH:mm"
-        return formatter.date(from: self)
+        DateFormatter.fixedFormat("MM-dd-yyyy HH:mm").date(from: self)
     }
     /// Convert dates with format y MM dd
     func toDate() -> Date? {
-        let formatter = DateFormatter()
-        formatter.timeZone = .current
-        formatter.dateFormat = "y,MM,dd"
-        return formatter.date(from: self)
+        DatesManager.dateFormatter.date(from: self)
     }
 
     var normalizedForMediaMatching: String {

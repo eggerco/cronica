@@ -135,10 +135,12 @@ struct ItemContentView: View {
             }
         }
         .navigationDestination(for: [Int:Episode].self) { item in
-            let keys = item.map { (key, _) in key }.first
-            let value = item.map { (_, value) in value }.first
-            if let keys, let value {
-                EpisodeDetailsView(episode: value, season: keys, show: id, showTitle: title, isWatched: $isWatched)
+            if let (showID, episode) = item.first {
+                EpisodeDetailsView(episode: episode,
+                                   season: episode.itemSeasonNumber,
+                                   show: showID,
+                                   showTitle: title,
+                                   isWatched: $isWatched)
             }
         }
         .background { TranslucentBackground(image: image) }

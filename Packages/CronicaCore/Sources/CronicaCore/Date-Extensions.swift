@@ -7,12 +7,23 @@
 
 import Foundation
 
-public extension Date {
-    static let toDateFormatter: DateFormatter = {
+public extension DateFormatter {
+    /// A formatter for machine-readable dates such as TMDB's `2026-12-25`.
+    ///
+    /// Pinned to the Gregorian calendar and the POSIX locale: a plain `DateFormatter` reads the
+    /// year in the device calendar, so the same string lands in 1483 on a Buddhist-calendar device.
+    static func fixedFormat(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.dateFormat = "y,MM,dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = .current
+        formatter.dateFormat = format
         return formatter
-    }()
+    }
+}
+
+public extension Date {
+    static let toDateFormatter = DateFormatter.fixedFormat("y,MM,dd")
     static let toStringFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
