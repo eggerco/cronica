@@ -175,14 +175,15 @@ struct EpisodeFrameView: View {
         }
         .buttonStyle(.plain)
         .applyHoverEffect()
-        .sheet(isPresented: $showDetails) {
 #if os(tvOS)
-            EpisodeDetailsView(episode: episode,
-                               season: season,
-                               show: show,
-                               showTitle: showTitle,
-                               isWatched: $isWatched)
+        .fullScreenCover(isPresented: $showDetails) {
+            EpisodeDetailsView(episode: episode, season: season, show: show, showTitle: showTitle, isWatched: $isWatched)
+                .background(.regularMaterial)
+                .appTheme()
+                .appTint()
+        }
 #else
+        .sheet(isPresented: $showDetails) {
             NavigationStack {
                 EpisodeDetailsView(episode: episode, season: season, show: show, showTitle: showTitle, isWatched: $isWatched)
                     .nativeSheetDismissToolbar { showDetails = false }
@@ -193,8 +194,8 @@ struct EpisodeFrameView: View {
 #if os(macOS)
             .frame(minWidth: 800, idealWidth: 800, minHeight: 600, idealHeight: 600, alignment: .center)
 #endif
-#endif
         }
+#endif
         .shadow(color: Color.black.opacity(0.2), radius: 5, x: 0, y: 2)
         .confirmationDialog("Confirm Watched Episode",
                             isPresented: $showConfirmation, titleVisibility: .visible) {
