@@ -1,0 +1,19 @@
+Cronica ist eine datenschutzfreundliche App, mit der du deine Filme und Serien im Blick behältst. Du brauchst kein Konto, es gibt keine Werbung, und wir verkaufen oder vermieten deine Daten nicht.
+
+DEINE MEDIATHEK
+Deine Merkliste, Listen, Fortschritte, Bewertungen und Notizen werden auf deinem Apple TV gespeichert. Wenn du iCloud mit Cronica verwendest, werden sie auch in deinem privaten iCloud-Account gespeichert, auf den wir keinen Zugriff haben.
+
+ABSTURZ- UND LEISTUNGSBERICHTE
+Cronica verwendet Sentry, um anonyme Absturz-, Fehler- und Leistungsberichte zu erfassen und zu zählen, wie oft die App geöffnet wird. Sie enthalten eine zufällige Installations-ID, die App-Version, das Gerätemodell, die Systemversion, Sprach- und Regionseinstellungen sowie technische Angaben zum Problem. Sie enthalten weder deine Merkliste noch deine Suchbegriffe oder die Titel, die du öffnest.
+
+FILM- UND SERIENINFORMATIONEN
+Titel, Bilder und Suchergebnisse stammen von TMDB, Trailerbilder von YouTube. Diese Dienste erhalten deine IP-Adresse und die Anfragen der App, bei TMDB zum Beispiel deine Suchbegriffe. Es gelten deren eigene Datenschutzrichtlinien.
+
+OPTIONALES SIMKL-KONTO
+Wenn du SIMKL verbindest, importiert Cronica deine Mediathek von dort. Deine Änderungen werden nur an SIMKL gesendet, wenn du das einschaltest.
+
+DEINE DATEN LÖSCHEN
+Öffne in Cronica auf dem iPhone, iPad oder Mac „Einstellungen > Datenschutz & Daten > Meine Daten löschen“. Mit iCloud wird die Löschung auch auf deinen Apple TV übertragen. Ohne iCloud lösche Cronica von deinem Apple TV.
+
+Vollständige Datenschutzrichtlinie: https://www.cronica.watch/privacy
+Fragen oder Löschung von Absturzberichten: support@cronica.watch

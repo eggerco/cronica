@@ -1,0 +1,19 @@
+Cronica es una app que da prioridad a la privacidad para llevar el control de tus películas y series. No necesitas una cuenta, no hay anuncios y no vendemos ni alquilamos tus datos.
+
+TU BIBLIOTECA
+Tu lista de seguimiento, tus listas, tu progreso, tus calificaciones y tus notas se guardan en tu Apple TV. Si usas iCloud con Cronica, también se guardan en tu cuenta privada de iCloud, a la que no tenemos acceso.
+
+INFORMES DE FALLOS Y RENDIMIENTO
+Cronica usa Sentry para recopilar informes anónimos de fallos, errores y rendimiento, y para contar cuántas veces se abre la app. Incluyen un identificador de instalación aleatorio, la versión de la app, el modelo del dispositivo, la versión del sistema, los ajustes de idioma y región, y detalles técnicos sobre el problema. No incluyen tu lista de seguimiento, tus búsquedas ni los títulos que abres.
+
+INFORMACIÓN DE PELÍCULAS Y SERIES
+Los títulos, las imágenes y los resultados de búsqueda provienen de TMDB, y las imágenes de los tráilers, de YouTube. Estos servicios reciben tu dirección IP y lo que la app les solicita, por ejemplo, tus términos de búsqueda en el caso de TMDB. Se aplican sus propias políticas de privacidad.
+
+CUENTA DE SIMKL OPCIONAL
+Si conectas SIMKL, Cronica importa tu biblioteca desde allí. Tus cambios solo se envían a SIMKL si activas esa opción.
+
+ELIMINAR TUS DATOS
+En Cronica en el iPhone, iPad o Mac, abre Ajustes > Privacidad y datos > Eliminar mis datos. Con iCloud, la eliminación también llega a tu Apple TV. Sin iCloud, elimina Cronica de tu Apple TV.
+
+Política de privacidad completa: https://www.cronica.watch/privacy
+Preguntas o eliminación de informes de fallos: support@cronica.watch
