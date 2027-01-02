@@ -112,7 +112,15 @@ Archive Release builds for iOS, macOS, tvOS, and visionOS (no upload)
 [bundle exec] fastlane ios release_all
 ```
 
-Archive + upload binaries for all platforms (metadata unchanged unless RELEASE_UPLOAD_METADATA=1)
+Archive + upload + submit all platforms for review (SUBMIT_FOR_REVIEW=false to upload only)
+
+### ios submit_all
+
+```sh
+[bundle exec] fastlane ios submit_all
+```
+
+Submit the builds in fastlane/build for review, after release_all uploaded them
 
 ----
 

@@ -257,7 +257,7 @@ def stage_active_metadata_dir!
   staging
 end
 
-def deliver_metadata!(download: false)
+def deliver_metadata!(download: false, platforms: STORE_PLATFORMS)
   api = ensure_app_store_api_key!
 
   if download
@@ -279,7 +279,7 @@ def deliver_metadata!(download: false)
   staging = stage_active_metadata_dir!
   failures = []
   begin
-    STORE_PLATFORMS.each do |platform|
+    platforms.each do |platform|
       UI.message("Uploading App Store metadata for platform=#{platform} (#{ACTIVE_STORE_LOCALES.length} active locales)")
       begin
         deliver(deliver_options(api: api, platform: platform, metadata_path: staging))
@@ -381,15 +381,15 @@ def archive_platform!(platform:)
   }
 end
 
-def upload_binary!(platform:, ipa: nil, pkg: nil, submit_for_review: false)
+# On by default. SUBMIT_FOR_REVIEW=false (or anything but "true") uploads only, e.g. to test the
+# build in TestFlight first.
+def submit_for_review?
+  ENV.fetch("SUBMIT_FOR_REVIEW", "true").casecmp("true").zero?
+end
+
+def binary_options(platform:, ipa: nil, pkg: nil)
   api = ensure_app_store_api_key!
-  options = deliver_options(api: api, platform: platform).merge(
-    skip_binary_upload: false,
-    skip_metadata: true,
-    skip_screenshots: true,
-    submit_for_review: submit_for_review,
-    automatic_release: true
-  )
+  options = deliver_options(api: api, platform: platform).merge(skip_metadata: true)
 
   if platform == "osx"
     UI.user_error!("No PKG produced for osx") if pkg.nil? || pkg.to_s.empty? || !File.exist?(pkg)
@@ -401,8 +401,37 @@ def upload_binary!(platform:, ipa: nil, pkg: nil, submit_for_review: false)
     options.delete(:pkg)
   end
 
+  options
+end
+
+def upload_binary!(platform:, ipa: nil, pkg: nil)
+  options = binary_options(platform: platform, ipa: ipa, pkg: pkg)
   UI.message("Uploading binary for platform=#{platform}")
-  deliver(options)
+  deliver(options.merge(skip_binary_upload: false))
+end
+
+# Waits until Apple has processed the uploaded builds, then submits each platform for review.
+# The IPA/PKG is passed along only so deliver picks exactly that version and build.
+def submit_builds!(artifacts)
+  failures = []
+  artifacts.each do |artifact|
+    platform = artifact[:platform]
+    begin
+      options = binary_options(platform: platform, ipa: artifact[:ipa], pkg: artifact[:pkg])
+      UI.message("Submitting platform=#{platform} for review")
+      deliver(options.merge(submit_for_review: true))
+    rescue => error
+      UI.error("Submission failed for #{platform}: #{error.message}")
+      failures << "#{platform} (#{error.message})"
+    end
+  end
+
+  unless failures.empty?
+    UI.user_error!(
+      "Not submitted for review: #{failures.join('; ')}. The builds are uploaded. " \
+      "Retry with ARCHIVE_PLATFORMS=<platforms> bundle exec fastlane ios submit_all"
+    )
+  end
 end
 
 desc "Upload an already-exported Mac PKG (path via PKG_PATH or fastlane/build/osx/Cronica-osx.pkg)"
@@ -528,12 +557,14 @@ platform :ios do
     end
   end
 
-  desc "Archive + upload binaries for all platforms (metadata unchanged unless RELEASE_UPLOAD_METADATA=1)"
+  desc "Archive + upload + submit all platforms for review (SUBMIT_FOR_REVIEW=false to upload only)"
   lane :release_all do
     ensure_app_store_api_key!
-    submit = ENV.fetch("SUBMIT_FOR_REVIEW", "false").casecmp("true").zero?
-    upload_metadata_too = ENV.fetch("RELEASE_UPLOAD_METADATA", "false").casecmp("true").zero?
+    submit = submit_for_review?
+    # Apple rejects a submission without What's New text, and a new version starts without any.
+    upload_metadata_too = submit || ENV.fetch("RELEASE_UPLOAD_METADATA", "false").casecmp("true").zero?
 
+    artifacts = []
     failures = []
     ARCHIVE_PLATFORMS.each do |platform|
       begin
@@ -541,9 +572,9 @@ platform :ios do
         upload_binary!(
           platform: platform,
           ipa: artifact[:ipa],
-          pkg: artifact[:pkg],
-          submit_for_review: false
+          pkg: artifact[:pkg]
         )
+        artifacts << artifact
       rescue => error
         UI.error("Release failed for #{platform}: #{error.message}")
         failures << "#{platform} (#{error.message})"
@@ -556,16 +587,28 @@ platform :ios do
 
     if upload_metadata_too
       sync_release_notes
-      upload_metadata
+      deliver_metadata!(platforms: ARCHIVE_PLATFORMS)
     end
 
-    if submit
-      UI.important(
-        "SUBMIT_FOR_REVIEW=true requested. Submit each platform version from App Store Connect " \
-        "or re-run deliver with submit_for_review once builds finish processing."
-      )
-    end
+    submit_builds!(artifacts) if submit
 
-    UI.success("Archived and uploaded binaries for: #{ARCHIVE_PLATFORMS.join(', ')}")
+    UI.success("#{submit ? 'Submitted for review' : 'Uploaded without submitting'}: #{ARCHIVE_PLATFORMS.join(', ')}")
+  end
+
+  desc "Submit the builds in fastlane/build for review, after release_all uploaded them"
+  lane :submit_all do
+    ensure_app_store_api_key!
+    sync_release_notes
+    # Only the platforms being submitted: the others may already be in review, which locks their text.
+    deliver_metadata!(platforms: ARCHIVE_PLATFORMS)
+    submit_builds!(
+      ARCHIVE_PLATFORMS.map do |platform|
+        if platform == "osx"
+          { platform: platform, pkg: File.join(ARCHIVE_OUTPUT_DIR, platform, "Cronica-osx.pkg") }
+        else
+          { platform: platform, ipa: File.join(ARCHIVE_OUTPUT_DIR, platform, "Cronica-#{platform}.ipa") }
+        end
+      end
+    )
   end
 end
