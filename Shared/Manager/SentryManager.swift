@@ -7,12 +7,19 @@ import Foundation
 import Sentry
 
 enum SentryManager {
-    /// Query keys that must never leave the device via crash/performance telemetry.
-    private static let sensitiveQueryKeys: Set<String> = [
-        "session_id",
-        "api_key",
-        "access_token",
-        "client_secret"
+    private static let filtered = "[Filtered]"
+
+    /// The only query values that may leave the device. Everything else is filtered, because it can
+    /// be a key, a token, a search term, or tell which titles someone looks at.
+    private static let harmlessQueryKeys: Set<String> = [
+        "append_to_response",
+        "include_adult",
+        "include_video",
+        "language",
+        "page",
+        "region",
+        "sort_by",
+        "watch_region"
     ]
 
     static func setup() {
@@ -65,29 +72,43 @@ enum SentryManager {
 
     // MARK: - Scrubbing helpers (callable from tests)
 
-    /// Redacts sensitive `name=value` pairs in a raw query string.
+    /// Filters every value in a raw query string that isn't known to be harmless.
     static func redactedQueryString(_ query: String?) -> String? {
         guard let query, !query.isEmpty else { return query }
         return query.split(separator: "&", omittingEmptySubsequences: false).map { pair -> String in
-            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let namePart = parts.first else { return String(pair) }
-            let name = String(namePart)
-            if sensitiveQueryKeys.contains(name.lowercased()) {
-                return "\(name)=[Filtered]"
-            }
-            return String(pair)
+            let name = pair.prefix { $0 != "=" }
+            if harmlessQueryKeys.contains(name.lowercased()) { return String(pair) }
+            return "\(name)=\(filtered)"
         }.joined(separator: "&")
     }
 
-    /// Redacts sensitive query parameters in an absolute URL string.
+    /// Keeps the host and the fixed words of the path. Filters IDs, file names and query values, and
+    /// drops the fragment. Only the scheme is left of other links, such as `cronica://550@0`.
     static func redactedURLString(_ urlString: String?) -> String? {
-        guard let urlString, !urlString.isEmpty else { return urlString }
-        guard let question = urlString.firstIndex(of: "?") else { return urlString }
-        let head = urlString[..<question]
-        let queryStart = urlString.index(after: question)
-        let query = String(urlString[queryStart...])
-        guard let redacted = redactedQueryString(query) else { return urlString }
-        return "\(head)?\(redacted)"
+        guard let urlString, let schemeEnd = urlString.range(of: "://")?.upperBound else { return urlString }
+        guard urlString.lowercased().hasPrefix("http") else { return "\(urlString[..<schemeEnd])\(filtered)" }
+        let withoutFragment = urlString[schemeEnd...].prefix { $0 != "#" }
+        let location = withoutFragment.prefix { $0 != "?" }
+        let segments = location.split(separator: "/", omittingEmptySubsequences: false)
+        let path = segments.enumerated().map { index, segment -> String in
+            let isHost = index == 0
+            let isAPIVersion = index == 1 && segment.count == 1
+            return isHost || isAPIVersion || isFixedWord(segment) ? String(segment) : filtered
+        }.joined(separator: "/")
+        let redacted = urlString[..<schemeEnd] + path
+        guard location.endIndex < withoutFragment.endIndex else { return String(redacted) }
+        let query = String(withoutFragment[withoutFragment.index(after: location.endIndex)...])
+        return "\(redacted)?\(redactedQueryString(query) ?? "")"
+    }
+
+    /// Redacts every URL inside a longer text, such as an error description.
+    static func redactedText(_ text: String) -> String {
+        guard text.contains("://") else { return text }
+        var result = text
+        for match in text.matches(of: /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s"'<>,;)}]+/).reversed() {
+            result.replaceSubrange(match.range, with: redactedURLString(String(match.output)) ?? filtered)
+        }
+        return result
     }
 
     /// Filters manual Sentry extras that may include content IDs or tokens.
@@ -96,53 +117,76 @@ enum SentryManager {
         if lowered.contains("contentid")
             || lowered.contains("content_id")
             || lowered == "id"
-            || sensitiveQueryKeys.contains(lowered) {
-            return "[Filtered]"
+            || ["session_id", "api_key", "access_token", "client_secret"].contains(lowered) {
+            return filtered
         }
-        if value.contains("?"), let redacted = redactedURLString(value) {
-            return redacted
+        return redactedText(value)
+    }
+
+    /// Cleans the details Sentry records by itself with requests, screens and errors.
+    static func redactedData(_ data: [String: Any]) -> [String: Any] {
+        var result = [String: Any]()
+        for (key, value) in data {
+            switch key {
+            case "title", "http.fragment":
+                // Screen titles are the names of movies, shows, people and lists.
+                continue
+            case "http.query":
+                result[key] = redactedQueryString(value as? String)
+            default:
+                result[key] = redactedValue(value)
+            }
         }
-        return value
+        return result
+    }
+
+    private static func redactedValue(_ value: Any) -> Any {
+        switch value {
+        case let text as String: redactedText(text)
+        case let url as URL: redactedText(url.absoluteString)
+        case let data as [String: Any]: redactedData(data)
+        case let values as [Any]: values.map(redactedValue)
+        default: value
+        }
+    }
+
+    /// Words of an API path like `movie` or `watch_providers`, unlike IDs and file names.
+    private static func isFixedWord(_ segment: Substring) -> Bool {
+        segment.count <= 24 && segment.allSatisfy { ("a"..."z").contains($0) || $0 == "_" || $0 == "-" }
     }
 
 #if !DEBUG
     private static func scrub(event: Event) {
         if let request = event.request {
-            if let url = request.url {
-                request.url = redactedURLString(url)
-            }
-            if let query = request.queryString {
-                request.queryString = redactedQueryString(query)
-            }
+            request.url = redactedURLString(request.url)
+            request.queryString = redactedQueryString(request.queryString)
+            request.fragment = nil
+            request.cookies = nil
+            request.headers = nil
         }
-        if let breadcrumbs = event.breadcrumbs {
-            for breadcrumb in breadcrumbs {
-                scrub(breadcrumb: breadcrumb)
-            }
+        if let message = event.message {
+            event.message = SentryMessage(formatted: redactedText(message.formatted))
         }
+        event.exceptions?.forEach { $0.value = $0.value.map(redactedText) }
+        event.extra = event.extra.map(redactedData)
+        // A failed save lists the affected objects here, with their titles and notes.
+        event.context?["user info"] = nil
+        event.context = event.context?.mapValues(redactedData)
+        event.breadcrumbs?.forEach(scrub(breadcrumb:))
     }
 
     private static func scrub(breadcrumb: Breadcrumb) {
-        guard var data = breadcrumb.data else { return }
-        if let url = data["url"] as? String {
-            data["url"] = redactedURLString(url) ?? url
-        }
-        if let query = data["http.query"] as? String {
-            data["http.query"] = redactedQueryString(query) ?? query
-        }
-        breadcrumb.data = data
+        breadcrumb.message = breadcrumb.message.map(redactedText)
+        guard let data = breadcrumb.data else { return }
+        let redacted = redactedData(data)
+        data.keys.forEach { breadcrumb.setData(value: redacted[$0], key: $0) }
     }
 
     private static func scrub(span: any Span) {
-        if let query = span.data["http.query"] as? String {
-            span.setData(value: redactedQueryString(query), key: "http.query")
-        }
-        if let url = span.data["url"] as? String {
-            span.setData(value: redactedURLString(url), key: "url")
-        }
-        if let url = span.data["http.url"] as? String {
-            span.setData(value: redactedURLString(url), key: "http.url")
-        }
+        span.spanDescription = span.spanDescription.map(redactedText)
+        let data = span.data
+        data.keys.forEach { span.removeData(key: $0) }
+        redactedData(data).forEach { span.setData(value: $0.value, key: $0.key) }
     }
 #endif
 }

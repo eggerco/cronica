@@ -236,6 +236,46 @@ final class CronicaTests: XCTestCase {
         )
     }
     
+    func testCrashReportsDontShowWhatPeopleSearchForOrOpen() {
+        XCTAssertEqual(
+            SentryManager.redactedURLString(
+                "https://api.themoviedb.org/3/search/multi?api_key=k&language=en-US&query=dune%20part&page=1#top"
+            ),
+            "https://api.themoviedb.org/3/search/multi?api_key=[Filtered]&language=en-US&query=[Filtered]&page=1"
+        )
+        XCTAssertEqual(
+            SentryManager.redactedURLString("https://api.themoviedb.org/3/tv/1399/season/2/episode/5"),
+            "https://api.themoviedb.org/3/tv/[Filtered]/season/[Filtered]/episode/[Filtered]"
+        )
+        XCTAssertEqual(
+            SentryManager.redactedURLString("https://image.tmdb.org/t/p/w500/d5iIlFn5s0ImszYz.jpg"),
+            "https://image.tmdb.org/t/p/[Filtered]/[Filtered]"
+        )
+        XCTAssertEqual(
+            SentryManager.redactedText("GET https://api.themoviedb.org/3/movie/550 failed, see cronica://550@0."),
+            "GET https://api.themoviedb.org/3/movie/[Filtered] failed, see cronica://[Filtered]"
+        )
+        XCTAssertEqual(SentryManager.redactedText("The save failed: 3 of 4"), "The save failed: 3 of 4")
+    }
+
+    func testCrashReportsDropScreenTitlesAndCleanNestedDetails() throws {
+        let data = SentryManager.redactedData([
+            "title": "Dune: Part Three",
+            "screen": "UIHostingController",
+            "http.query": "query=dune&page=2",
+            "http.fragment": "x",
+            "status_code": 200,
+            "error": ["NSErrorFailingURLKey": URL(string: "https://api.themoviedb.org/3/movie/550")!] as [String: Any]
+        ])
+        XCTAssertNil(data["title"])
+        XCTAssertNil(data["http.fragment"])
+        XCTAssertEqual(data["screen"] as? String, "UIHostingController")
+        XCTAssertEqual(data["http.query"] as? String, "query=[Filtered]&page=2")
+        XCTAssertEqual(data["status_code"] as? Int, 200)
+        let error = try XCTUnwrap(data["error"] as? [String: Any])
+        XCTAssertEqual(error["NSErrorFailingURLKey"] as? String, "https://api.themoviedb.org/3/movie/[Filtered]")
+    }
+
     func testNetworkErrorDescriptionsAreNonEmpty() {
         let errors: [NetworkError] = [
             .invalidResponse, .invalidRequest, .invalidEndpoint, .decodingError,
