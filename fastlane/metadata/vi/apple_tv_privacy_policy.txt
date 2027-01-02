@@ -1,0 +1,19 @@
+Cronica is a privacy-first app for tracking movies and TV shows. You don't need an account, there are no ads, and we don't sell or rent your data.
+
+YOUR LIBRARY
+Your watchlist, lists, progress, ratings and notes are stored on your Apple TV. If you use iCloud with Cronica, they are also stored in your private iCloud account, which we can't access.
+
+CRASH AND PERFORMANCE REPORTS
+Cronica uses Sentry to collect anonymous crash, error and performance reports and to count how often the app is opened. They include a random installation ID, the app version, device model, system version, language and region settings, and technical details about the problem. They don't include your watchlist, what you search for or the titles you open.
+
+MOVIE AND TV INFORMATION
+Titles, pictures and search results come from TMDB, and trailer pictures come from YouTube. These services receive your IP address and what the app asks them for, such as your search terms at TMDB. Their own privacy policies apply.
+
+OPTIONAL SIMKL ACCOUNT
+If you connect SIMKL, Cronica imports your library from it. Your changes are sent to SIMKL only if you turn that on.
+
+DELETING YOUR DATA
+In Cronica on iPhone, iPad or Mac, open Settings > Privacy & Data > Delete My Data. With iCloud, the deletion also reaches your Apple TV. Without iCloud, delete Cronica from your Apple TV.
+
+Full privacy policy: https://www.cronica.watch/privacy
+Questions, or to have crash reports removed: support@cronica.watch

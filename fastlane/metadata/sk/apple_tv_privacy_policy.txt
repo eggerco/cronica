@@ -1,0 +1,19 @@
+Cronica je aplikácia na sledovanie filmov a seriálov, ktorá dbá na ochranu súkromia. Nepotrebujete účet, nezobrazujú sa v nej reklamy a vaše údaje nepredávame ani neprenajímame.
+
+VAŠA KNIŽNICA
+Váš zoznam sledovaných titulov, vlastné zoznamy, priebeh sledovania, hodnotenia a poznámky sú uložené vo vašom Apple TV. Ak s aplikáciou Cronica používate iCloud, sú uložené aj vo vašom súkromnom účte iCloud, ku ktorému nemáme prístup.
+
+HLÁSENIA O PÁDOCH A VÝKONE
+Cronica používa službu Sentry na zhromažďovanie anonymných hlásení o pádoch, chybách a výkone a na počítanie spustení aplikácie. Obsahujú náhodné ID inštalácie, verziu aplikácie, model zariadenia, verziu systému, nastavenia jazyka a regiónu a technické podrobnosti o probléme. Neobsahujú váš zoznam sledovaných titulov, to, čo vyhľadávate, ani tituly, ktoré otvárate.
+
+INFORMÁCIE O FILMOCH A SERIÁLOCH
+Tituly, obrázky a výsledky vyhľadávania pochádzajú z TMDB, obrázky trailerov z YouTube. Tieto služby dostávajú vašu IP adresu a požiadavky aplikácie, v prípade TMDB napríklad hľadané výrazy. Platia ich vlastné zásady ochrany osobných údajov.
+
+VOLITEĽNÝ ÚČET SIMKL
+Ak pripojíte SIMKL, Cronica z neho importuje vašu knižnicu. Vaše zmeny sa do SIMKL odosielajú, iba ak to zapnete.
+
+ODSTRÁNENIE ÚDAJOV
+V aplikácii Cronica na iPhone, iPade alebo Macu otvorte Nastavenia > Súkromie a údaje > Odstrániť moje údaje. S iCloudom sa odstránenie prenesie aj do vášho Apple TV. Bez iCloudu odstráňte aplikáciu Cronica z Apple TV.
+
+Úplné zásady ochrany osobných údajov: https://www.cronica.watch/privacy
+Otázky alebo odstránenie hlásení o pádoch: support@cronica.watch
