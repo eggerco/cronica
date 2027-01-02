@@ -153,15 +153,29 @@ Watch App Store listing metadata ships with the iOS companion — there is no se
 
 If a platform has no editable version yet in App Store Connect (common before the first build for that OS is prepared), that platform fails the lane — fix ASC or upload a build, then re-run.
 
-Deliver sets **`automatic_release: true`** (“Automatically release this version”) so once Apple approves the version it goes live without a manual release tap. Metadata upload lanes still use `submit_for_review: false` — they only update listing copy unless you change that.
+Deliver sets **`automatic_release: true`** (“Automatically release this version”) so once Apple approves the version it goes live without a manual release tap. Metadata upload lanes use `submit_for_review: false` — they only update listing copy. `release_all` submits for review by default (see below), so **one `release_all` run ends in a public release once Apple approves it**.
 
-### Archive + binary upload
+### Archive, upload and submit for review
 
-Archive and upload App Store binaries for every platform (Watch rides with iOS):
+Archive, upload and submit every platform (Watch rides with iOS):
 
 ```bash
 bundle exec fastlane ios release_all
 ```
+
+The lane uploads all platforms first and stops if one of them fails, so nothing is submitted half-way. Then it uploads the existing What's New and listing text (Apple requires What's New for every version), waits for Apple to process each build, and submits it.
+
+Upload only, test the build in TestFlight, and submit the same builds later:
+
+```bash
+SUBMIT_FOR_REVIEW=false bundle exec fastlane ios release_all
+```
+
+```bash
+bundle exec fastlane ios submit_all
+```
+
+If only some platforms were submitted, retry the rest with `ARCHIVE_PLATFORMS=osx bundle exec fastlane ios submit_all`.
 
 Archive only:
 
@@ -175,8 +189,8 @@ Optional env overrides:
 |----------|---------|
 | `ARCHIVE_PLATFORMS=ios,osx` | Limit platforms |
 | `ARCHIVE_SCHEME='Cronica (EN-US)'` | Xcode scheme |
-| `RELEASE_UPLOAD_METADATA=true` | Also sync/upload existing release notes + metadata (does not rewrite note sources) |
-| `SUBMIT_FOR_REVIEW=true` | Reminder only — submit after builds finish processing in ASC |
+| `SUBMIT_FOR_REVIEW=false` | Upload only, don't submit for review (default: `true`) |
+| `RELEASE_UPLOAD_METADATA=true` | With `SUBMIT_FOR_REVIEW=false`: also sync/upload existing release notes + metadata (does not rewrite note sources) |
 
 Artifacts land in `fastlane/build/<platform>/`.
 
@@ -202,7 +216,8 @@ Change the constants in `fastlane/Fastfile`, then run `sync_store_urls` (or `syn
 | `bundle exec fastlane ios upload_metadata` | Upload metadata to iOS, macOS, tvOS, and visionOS |
 | `bundle exec fastlane ios download_metadata` | Pull current ASC metadata from iOS (bootstrap) |
 | `bundle exec fastlane ios archive_all` | Archive Release binaries for iOS / Mac / tvOS / visionOS |
-| `bundle exec fastlane ios release_all` | Archive + upload binaries for all platforms |
+| `bundle exec fastlane ios release_all` | Archive + upload + submit all platforms for review |
+| `bundle exec fastlane ios submit_all` | Submit the builds in `fastlane/build/` that are already uploaded |
 
 ## Notes
 
