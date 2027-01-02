@@ -1086,6 +1086,27 @@ final class CronicaTests: XCTestCase {
         XCTAssertFalse(HomeSectionKind.defaultOrder.contains(where: { $0.rawValue == "trending" }))
     }
 
+    @MainActor
+    func testHomeShowsTheLoadErrorOnlyInPlaceOfTMDBSections() {
+        let viewModel = HomeViewModel()
+        let saved: [HomeSectionKind] = [.upNext, .upcomingWatchlist, .pins, .favoriteLists]
+
+        XCTAssertEqual(viewModel.catalogStatusSection(in: saved + [.featured, .moviesUpcoming]), .featured)
+        XCTAssertEqual(viewModel.catalogStatusSection(in: [.moviesPopular] + saved), .moviesPopular)
+        XCTAssertNil(viewModel.catalogStatusSection(in: saved), "Saved sections never turn into an error")
+
+        viewModel.sectionResults[.upcoming] = []
+        XCTAssertEqual(viewModel.catalogStatusSection(in: saved + [.featured, .moviesUpcoming]), .featured)
+
+        viewModel.sectionResults[.upcoming] = ItemContent.examples
+        XCTAssertNil(viewModel.catalogStatusSection(in: saved + [.featured, .moviesUpcoming]))
+        XCTAssertEqual(viewModel.catalogStatusSection(in: saved + [.featured]), .featured,
+                       "Results of a hidden section don't count")
+
+        viewModel.featured = ItemContent.examples
+        XCTAssertNil(viewModel.catalogStatusSection(in: saved + [.featured]))
+    }
+
     func testHomeSectionOrderDedupesMigratedFeatured() {
         let raw = ["trending", "featured", "upNext"]
         let parsed = raw.compactMap(HomeSectionKind.fromPersistedRawValue)

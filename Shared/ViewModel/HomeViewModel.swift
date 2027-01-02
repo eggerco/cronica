@@ -75,6 +75,18 @@ class HomeViewModel: ObservableObject {
         }
     }
 
+    /// Where Home shows the spinner or the load error: the place of the first TMDB section, as long as
+    /// no TMDB section has anything to show. Sections with saved titles stay visible around it.
+    func catalogStatusSection(in visibleKinds: [HomeSectionKind]) -> HomeSectionKind? {
+        let catalogSections = visibleKinds.filter(\.isCatalogSection)
+        let hasContent = catalogSections.contains { section in
+            if section == .featured { return !featured.isEmpty }
+            guard let endpoint = section.endpoint else { return false }
+            return sectionResults[endpoint]?.isEmpty == false
+        }
+        return hasContent ? nil : catalogSections.first
+    }
+
     static func filterFeaturedItems(_ items: [ItemContent]) -> [ItemContent] {
         items
             .filter { $0.media != .person }
