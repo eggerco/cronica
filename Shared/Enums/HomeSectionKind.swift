@@ -66,6 +66,11 @@ enum HomeSectionKind: String, CaseIterable, Codable, Identifiable, Hashable {
         }
     }
 
+    /// Sections that come from TMDB. The others show titles saved on this device.
+    var isCatalogSection: Bool {
+        self == .featured || endpoint != nil
+    }
+
     static func fromPersistedRawValue(_ raw: String) -> HomeSectionKind? {
         if raw == "trending" { return .featured }
         return HomeSectionKind(rawValue: raw)

@@ -22,6 +22,7 @@ struct HomeView: View {
     @State private var showWhatsNew = false
     @State private var hasNotifications = false
     @State private var popupType: ActionPopupItems?
+    @State private var visibleHeight: CGFloat?
 #if os(iOS)
     @AppStorage("launchCount") var launchCount: Int = 0
     @AppStorage("askedForReview") var askedForReview = false
@@ -29,13 +30,7 @@ struct HomeView: View {
     @State private var showSettings = false
 #endif
     var body: some View {
-        Group {
-            if shouldShowRemoteLoadFailure {
-                homeLoadFailureView
-            } else {
-                homeContentView
-            }
-        }
+        homeContentView
         .accessibilityIdentifier("Home View")
 #if os(iOS)
         .refreshable {
@@ -46,7 +41,6 @@ struct HomeView: View {
             checkAskForReview()
         }
 #endif
-        .cronicaLoadingOverlay(!viewModel.isLoaded)
         .actionPopup(isShowing: $showPopup, for: popupType)
 #if os(tvOS)
         .ignoresSafeArea(.all, edges: .horizontal)
@@ -60,7 +54,6 @@ struct HomeView: View {
             }
         }
 #endif
-        .redacted(reason: !viewModel.isLoaded ? .placeholder : [] )
         .onAppear {
             checkVersion()
 #if os(iOS) || os(macOS)
@@ -121,32 +114,49 @@ struct HomeView: View {
     }
 
     private var homeContentView: some View {
-        ScrollView {
+        let sections = homeSections.visibleOrderedSections
+        let catalogStatusSection = viewModel.catalogStatusSection(in: sections)
+        return ScrollView {
             VStack(alignment: .leading) {
 #if os(iOS)
                 if showReviewBanner { CallToReviewAppView(showView: $showReviewBanner).unredacted() }
 #endif
-                ForEach(homeSections.visibleOrderedSections) { section in
-                    homeSectionView(section)
+                ForEach(sections) { section in
+                    if section == catalogStatusSection {
+                        catalogStatusView
+                    } else {
+                        homeSectionView(section)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if viewModel.isLoaded {
                     AttributionView()
                 }
             }
+            // Lets the spinner or error fill the space that the saved sections leave free.
+            .frame(minHeight: catalogStatusSection == nil ? nil : visibleHeight, alignment: .top)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
     }
 
-    private var homeLoadFailureView: some View {
-        ScrollView {
-            TMDBCatalogUnavailableView(
-                title: String(localized: "Couldn't Load Home"),
-                failure: viewModel.catalogFailure,
-                fallbackMessage: homeLoadFailureFallbackMessage,
-                retry: { viewModel.reload() }
-            )
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical)
+    /// Stands in for the TMDB sections while they load or when none of them could be loaded.
+    private var catalogStatusView: some View {
+        Group {
+            if viewModel.isLoaded {
+                TMDBCatalogUnavailableView(
+                    title: String(localized: "Couldn't Load Home"),
+                    failure: viewModel.catalogFailure,
+                    fallbackMessage: homeLoadFailureFallbackMessage,
+                    retry: { viewModel.reload() }
+                )
+            } else {
+                ProgressView()
+                    .controlSize(.large)
+                    .accessibilityLabel("Loading")
+                    .padding()
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var homeLoadFailureFallbackMessage: String {
@@ -155,33 +165,6 @@ struct HomeView: View {
 #else
         String(localized: "Check your connection and try again.")
 #endif
-    }
-
-    /// Show failure UI only when visible remote rails failed to load, not when local rails still have content.
-    private var shouldShowRemoteLoadFailure: Bool {
-        guard viewModel.isLoaded else { return false }
-
-        let visible = homeSections.visibleOrderedSections
-        let hasVisibleRemoteSection = visible.contains { section in
-            section == .featured || section.endpoint != nil
-        }
-        guard hasVisibleRemoteSection else { return false }
-
-        for section in visible {
-            switch section {
-            case .featured:
-                if !viewModel.featured.isEmpty { return false }
-            case .moviesUpcoming, .moviesNowPlaying, .moviesPopular, .moviesTopRated, .tvPopular, .tvTopRated:
-                if let endpoint = section.endpoint,
-                   let items = viewModel.sectionResults[endpoint],
-                   !items.isEmpty {
-                    return false
-                }
-            default:
-                break
-            }
-        }
-        return true
     }
 
     @ViewBuilder
