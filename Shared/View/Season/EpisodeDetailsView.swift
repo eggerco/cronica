@@ -243,7 +243,6 @@ private struct EpisodeDetailsTVView: View {
                                            season: season,
                                            show: show,
                                            isWatched: $isWatched)
-                        .tint(.primary)
                         .padding(.horizontal)
                     }
                     .padding()

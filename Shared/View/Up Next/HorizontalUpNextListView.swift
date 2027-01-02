@@ -168,6 +168,19 @@ struct HorizontalUpNextListView: View {
                     }
                 }
             }
+#if os(tvOS)
+            .fullScreenCover(item: $selectedEpisode) { item in
+                EpisodeDetailsView(episode: item.episode,
+                                   season: item.episode.itemSeasonNumber,
+                                   show: item.showID,
+                                   showTitle: item.showTitle,
+                                   isWatched: $viewModel.isWatched,
+                                   isUpNext: true)
+                .background(.regularMaterial)
+                .appTheme()
+                .appTint()
+            }
+#else
             .sheet(item: $selectedEpisode) { item in
                 NavigationStack {
                     EpisodeDetailsView(episode: item.episode,
@@ -192,6 +205,7 @@ struct HorizontalUpNextListView: View {
                 .frame(minWidth: 800, idealWidth: 800, minHeight: 600, idealHeight: 600, alignment: .center)
 #endif
             }
+#endif
         }
     }
 }
